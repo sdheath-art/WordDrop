@@ -9170,6 +9170,11 @@ namespace WordDrop
             var currentSources = new List<Vector2Int>(allExplodedCells.Count);
             for (int i = 0; i < allExplodedCells.Count; i++)
                 if (blastOnly == null || !blastOnly.Contains(allExplodedCells[i])) currentSources.Add(allExplodedCells[i]);
+            // 11-27 (Spencer: a 5-letter word made a tome next to crates - "it blew up all the crates except beside the tome that was
+            // created. shouldnt it still blow up this crate?"). Yes: the letter that BECOMES the power-up is still a letter of the
+            // word, but it survives, so it was never in allExplodedCells and the crates touching only it were skipped. Word-born
+            // power-ups count as sources here too (it only adds crate / ice / shelf hits beside that one square).
+            foreach (var born in specialsCreated) if (specialSources.ContainsKey(born.Key) && !currentSources.Contains(born.Key)) currentSources.Add(born.Key);
 
             bool stoneChainPropagate = GameManager.IsLevelMode;
             const int STONE_CHAIN_SAFETY_CAP = 50;

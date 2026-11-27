@@ -1926,6 +1926,26 @@ namespace WordDrop
             grt.DOScale(1f, 0.35f).SetEase(Ease.OutQuad).SetDelay(0.3f).SetUpdate(true)
                 .OnComplete(() => { if (glow != null && !halo) glow.DOFade(0.55f, 0.9f).SetEase(Ease.InOutSine).SetLoops(-1, LoopType.Yoyo).SetUpdate(true).SetLink(glow.gameObject); });   // the banner's halo holds still, as in the mock
 
+            // 11-27 (Spencer, after the treasure chest: "we should probably use the same glow on the spellbound page" - picked "chest glow"
+            // from the mock): the chest / reward glow behind the coin pile - the additive gold blob with the tightened ray burst
+            // (UI/Chest/glow_rays) turning slowly. It takes the place of the peach halo. REVEAL_CHEST_GLOW = false = as before.
+            if (REVEAL_CHEST_GLOW)
+            {
+                float gs = CHEST_GLOW_SIZE * k;
+                glow.gameObject.SetActive(true); glow.color = new Color(1f, 0.85f, 0.45f, 0.75f);
+                grt.sizeDelta = Vector2.one * gs; grt.anchoredPosition = new Vector2(0f, cy);
+                var rtex = Resources.Load<Texture2D>("UI/Chest/glow_rays");
+                if (rtex != null)
+                {
+                    var rays = ProgressComet.AddFx(root, Sprite.Create(rtex, new Rect(0, 0, rtex.width, rtex.height), new Vector2(0.5f, 0.5f), 100f), new Color(1f, 0.88f, 0.5f, 1f), gs * 0.95f);
+                    rays.name = "ChestGlowRays"; rays.raycastTarget = false; rays.transform.SetSiblingIndex(glow.transform.GetSiblingIndex() + 1);
+                    var rrt = rays.rectTransform; rrt.anchorMin = rrt.anchorMax = new Vector2(0.5f, 0.5f); rrt.pivot = new Vector2(0.5f, 0.5f); rrt.anchoredPosition = new Vector2(0f, cy); rrt.sizeDelta = Vector2.one * gs * 0.95f;
+                    rrt.localScale = Vector3.zero;
+                    rrt.DOScale(1f, 0.4f).SetEase(Ease.OutBack, 1.4f).SetDelay(0.3f).SetUpdate(true).SetLink(rays.gameObject);
+                    rrt.DOLocalRotate(new Vector3(0f, 0f, 360f), 24f, RotateMode.FastBeyond360).SetEase(Ease.Linear).SetLoops(-1, LoopType.Restart).SetUpdate(true).SetLink(rays.gameObject);
+                }
+            }
+
             // coin pile: the HUD coin (the game's coin ramp), three coins popping in one after another
             var coinTex = Resources.Load<Texture2D>("UI/HudBar/hud_coin");
             var coinSpr = coinTex != null ? Sprite.Create(coinTex, new Rect(0, 0, coinTex.width, coinTex.height), new Vector2(0.5f, 0.5f), 100f) : null;
@@ -2275,6 +2295,7 @@ namespace WordDrop
         public static float REVEAL_TITLE_ARCH = 0.20f;
         // 11-06 Spencer: "instead of well done ... another word or phrase to set ourselves apart" -> "Spellbound!" (word game +
         // fairytale). HERO_GOLD = the gold hero style (also MechanicSplash titles). false = cream "Well Done!" as before.
+        public static bool   REVEAL_CHEST_GLOW = true; public static float CHEST_GLOW_SIZE = 1015f;   // 11-27: the treasure-chest glow behind the coin pile (size in mock px, 1179 wide)
         public static bool   HERO_GOLD  = true;
         /// <summary>11-06: THE hero text recipe ("Spellbound!" - Spencer: "perfectly what i like"), shared with the MechanicSplash
         /// titles. WordSlop Title (bold), gold gradient face, thin warm dark-gold edge, soft drop shadow, tight tracking.</summary>

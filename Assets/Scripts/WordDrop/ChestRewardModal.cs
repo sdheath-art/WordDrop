@@ -48,9 +48,11 @@ namespace WordDrop
         public static float SPIN_FIRST = 1.9f, SPIN_GAP = 0.7f, BEAM_LEN = 1250f, BEAM_W = 150f, BEAM_ANGLE = 18f, LAND_AT = 455f;   // beams run off the top of the screen; rewards land LAND_AT up them
         private Canvas _canvas; private RectTransform _root; private float _settled;
         public static float TITLE_STROKE = 0.30f, DIM = 0.93f, TOP_SHADE = 0.75f;   // title outline width; how dark the board goes; extra darkness behind the title (fades out below it)
+        public static int TEST_KIND = -1;         // TEMPORARY test hook (BotRemote set=): force every card to one reward kind
         public static bool TIER_TAGS = false;    // 11-27 Spencer: "maybe just remove the epic and rare writing altogether" - the glow's colour and size carry the tier
         public static float STRETCH = 0.82f;     // 11-27 Spencer: "stretch just a hair less" - scales the straining chest's squash, stretch and hop (1 = as first built)
-        public static bool CHEST_GLOW = false;   // 11-27 Spencer: "just remove the glow from the chest for now" (true = the rayed gold burst behind it)
+        public static bool CHEST_GLOW = true;    // 11-27: the chest glows again - with the REWARD glow (soft blob + tightened rays), which Spencer liked ("should we add this glow on the chest as well ... starts to glow when ... the screen dims")
+        private float _glowTarget, _glowBoost;    // steady brightness for the stage; extra from each straining heave
         private RawImage _chest, _front, _seam, _seamRays; private RectTransform _coins, _glowLayer, _numLayer; private TMPro.TextMeshProUGUI _title, _hint; private Button _openBtn;
         private const float CHEST = 250f, FRONT_CUT = 0.46f, MOUTH_Y = 0.272f;   // FRONT_CUT: share of the open-chest art below its mouth
         private readonly RectTransform[] _beam = new RectTransform[3]; private readonly List<RectTransform>[] _reel = { new List<RectTransform>(), new List<RectTransform>(), new List<RectTransform>() };
@@ -89,12 +91,21 @@ namespace WordDrop
             if (s_inst == null) Boot();
             if (s_hover != null) Destroy(s_hover);
             var tex = Resources.Load<Texture2D>("Blockers/chest"); if (tex == null) return;
-            s_hover = new GameObject("ChestHover"); s_hover.transform.position = world + new Vector3(0f, 0f, -1f);
-            var sr = s_hover.AddComponent<SpriteRenderer>(); sr.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), tex.width); sr.sortingOrder = 58;
+            s_hover = new GameObject("ChestHover"); s_hover.transform.position = world + new Vector3(0f, 0f, -3f);
+            var sr = s_hover.AddComponent<SpriteRenderer>(); sr.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), tex.width); sr.sortingOrder = 300;   // 11-27 Spencer: above EVERYTHING on the board - the word pop-ups are 100, the flying coins / stars 201-205
             LoadArt();
-            var ring = new GameObject("Ring"); ring.transform.SetParent(s_hover.transform, false); ring.transform.localPosition = new Vector3(0f, 0f, 0.01f);
-            var rr = ring.AddComponent<SpriteRenderer>(); rr.sprite = Sprite.Create(s_burstTex, new Rect(0, 0, s_burstTex.width, s_burstTex.height), new Vector2(0.5f, 0.5f), s_burstTex.width); rr.sortingOrder = 57; rr.color = new Color(1f, 0.9f, 0.5f, 0.95f);
-            WordDropFX.Instance?.PlayChestCoinBurst(world, cell * 1.6f); WordDropFX.Instance?.PlayScreenFlash(1);
+            // 11-27 (Spencer: "there is another glow on the chest when it first explodes on the board, can you replace this to the same
+            // glow"): the reward glow here too - the additive soft blob with the tightened rays (UI/Chest/glow_rays), gold, behind the
+            // chest. The old gold bubble-pop burst (WordDropFX.PlayChestCoinBurst) and the hard starburst ring are gone.
+            var add = Shader.Find("WordDrop/AdditiveSprite") ?? Shader.Find("Sprites/Default"); var addMat = add != null ? new Material(add) : null;
+            var ring = new GameObject("Glow"); ring.transform.SetParent(s_hover.transform, false); ring.transform.localPosition = new Vector3(0f, 0f, 0.01f);
+            var rt2 = Resources.Load<Texture2D>("UI/Chest/glow_rays") ?? s_burstTex;
+            var rr = ring.AddComponent<SpriteRenderer>(); rr.sprite = Sprite.Create(rt2, new Rect(0, 0, rt2.width, rt2.height), new Vector2(0.5f, 0.5f), rt2.width); rr.sortingOrder = 299; rr.color = new Color(1f, 0.88f, 0.5f, 0f);
+            var softGO = new GameObject("Soft"); softGO.transform.SetParent(ring.transform, false);
+            var ss = softGO.AddComponent<SpriteRenderer>(); ss.sprite = ProgressComet.GlowSprite; ss.sortingOrder = 298; ss.color = new Color(1f, 0.85f, 0.45f, 0f);
+            if (ss.sprite != null) softGO.transform.localScale = Vector3.one * (0.95f / Mathf.Max(0.01f, ss.sprite.bounds.size.x));   // as wide as the rays
+            if (addMat != null) { rr.sharedMaterial = addMat; ss.sharedMaterial = addMat; }
+            WordDropFX.Instance?.PlayScreenFlash(1);
             GridManager.Instance?.ShakeBoard(0.2f, 0.28f); HapticsManager.Strong();
             GameAudio.Instance?.PlayCrateBreak(); GameAudio.Instance?.PlayCoinLand();
             s_inst.StartCoroutine(s_inst.Hover(s_hover.transform, rr, cell));
@@ -109,7 +120,13 @@ namespace WordDrop
                 float lift = Mathf.Min(1f, t / 0.28f) * cell * 0.75f + Mathf.Sin(t * 3.2f) * cell * 0.09f;
                 tr.position = home + new Vector3(0f, lift, 0f); tr.localScale = Vector3.one * cell * pop;
                 tr.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(t * 26f) * 4f * Mathf.Clamp01(Mathf.Sin(t * 2.4f)));
-                if (ring != null) { float rk = Mathf.Clamp01(t / 0.45f); ring.transform.localScale = Vector3.one * Mathf.Lerp(0.8f, 3.6f, 1f - (1f - rk) * (1f - rk)); ring.transform.localRotation = Quaternion.Euler(0f, 0f, t * 70f); ring.color = new Color(1f, 0.9f, 0.5f, Mathf.Lerp(0.95f, 0.28f + Mathf.Sin(t * 6f) * 0.1f, rk)); }
+                if (ring != null)
+                {   // blooms out of nothing with the chest (a flare on the hit), then breathes behind it
+                    float rk = Mathf.Clamp01(t / 0.4f), bloom = 1f - (1f - rk) * (1f - rk), flare = Mathf.Sin(rk * Mathf.PI) * 0.5f;
+                    ring.transform.localScale = Vector3.one * (bloom * 2.5f + flare + Mathf.Sin(t * 2.6f) * 0.06f * rk); ring.transform.localRotation = Quaternion.Euler(0f, 0f, t * 16f);
+                    float al = Mathf.Clamp01(bloom * 0.7f + flare * 0.6f); ring.color = new Color(1f, 0.88f, 0.5f, al);
+                    var so = ring.transform.childCount > 0 ? ring.transform.GetChild(0).GetComponent<SpriteRenderer>() : null; if (so != null) so.color = new Color(1f, 0.85f, 0.45f, al * 0.8f);
+                }
                 yield return null;
             }
         }
@@ -183,10 +200,15 @@ namespace WordDrop
             _rolled[0] = Roll(r => r.kind == Kind.Coins);                                              // coins are always on offer
             _rolled[1] = _forceTier > 0 ? Roll(r => r.tier == _forceTier) : Roll(r => r.title != _rolled[0].title); _forceTier = -1;
             _rolled[2] = Roll(r => r.title != _rolled[0].title && r.title != _rolled[1].title && !(r.kind == _rolled[1].kind && r.kind == _rolled[0].kind));
+            if (TEST_KIND >= 0)   // test only: every card is this kind (0 coins, 1 power-ups, 2 moves, 3 booster)
+            {
+                var pool = new List<Reward>(); foreach (var r in TABLE) if ((int)r.kind == TEST_KIND) pool.Add(r);
+                for (int i = 0; i < 3 && pool.Count > 0; i++) _rolled[i] = pool[(i + Random.Range(0, pool.Count)) % pool.Count];
+            }
             WDLog.Log($"[Chest] rolled: {_rolled[0].title} | {_rolled[1].title} | {_rolled[2].title}");
             Build(); Open = true; _stage = 0; _skip = false; _home = Vector2.zero;
             _canvas.gameObject.SetActive(true);
-            StartCoroutine(Arrive());
+            _glowTarget = 0.6f; _glowBoost = 0f; StartCoroutine(Arrive()); StartCoroutine(ChestGlowLoop());
         }
 
         private void Build()
@@ -207,7 +229,14 @@ namespace WordDrop
             var shade = Pic("TopShade", _root, new Vector2(0.5f, 1f), new Vector2(0f, 330f), s_shadeTex, new Color(1f, 1f, 1f, TOP_SHADE), new Vector2(0.5f, 1f));
             shade.rectTransform.anchorMin = new Vector2(0f, 1f); shade.rectTransform.anchorMax = new Vector2(1f, 1f); shade.rectTransform.sizeDelta = new Vector2(0f, 330f);
             var origin = new Vector2(0.5f, MOUTH_Y);   // the open chest's mouth
-            var glow = Pic("Glow", _root, new Vector2(0.5f, 0.27f), new Vector2(520f, 520f), s_burstTex, new Color(1f, 0.86f, 0.4f, 0f)); glow.name = "ChestGlow";   // 11-27 Spencer: back to the ORIGINAL chest glow (the rayed gold burst), not the soft halo
+            // the chest's glow: the same two layers as a reward's (additive soft blob + the tightened ray burst), gold, behind the chest.
+            // One coroutine (ChestGlowLoop) keeps it under the chest wherever it goes and eases it to the stage's brightness.
+            var glow = Pic("Glow", _root, new Vector2(0.5f, 0.27f), new Vector2(600f, 600f), Resources.Load<Texture2D>("UI/Chest/glow_rays") ?? s_burstTex, new Color(1f, 0.88f, 0.5f, 0f)); glow.name = "ChestGlow";
+            {
+                var soft = ProgressComet.AddFx(glow.rectTransform, ProgressComet.GlowSprite, new Color(1f, 0.85f, 0.45f, 0f), 560f); soft.name = "Soft"; soft.raycastTarget = false;
+                soft.rectTransform.anchorMin = soft.rectTransform.anchorMax = new Vector2(0.5f, 0.5f); soft.rectTransform.anchoredPosition = Vector2.zero;
+                if (soft.material != null) glow.material = soft.material;
+            }
             _chest = Pic("Chest", _root, new Vector2(0.5f, 0.27f), new Vector2(CHEST, CHEST), Resources.Load<Texture2D>("Blockers/chest"), Color.white);
             Color[] beamCol = { new Color(0.78f, 0.36f, 1f, 0.75f), new Color(0.45f, 0.42f, 1f, 0.75f), new Color(0.78f, 0.36f, 1f, 0.75f) };
             for (int i = 0; i < 3; i++)
@@ -282,7 +311,7 @@ namespace WordDrop
                 // it is shut. The light is INSIDE it: on each spring a thin bright line flares along the lid's seam, with a few rays
                 // spraying up from the crack and a couple of sparks - gone again as it lands.
                 float leak = u >= 0.30f && u < 0.60f ? Mathf.Sin((u - 0.30f) / 0.30f * Mathf.PI) : 0f;
-                glow.color = new Color(1f, 0.86f, 0.4f, leak * 0.45f * power); if (!CHEST_GLOW) glow.color = Color.clear; glow.rectTransform.localScale = Vector3.one * (0.7f + 0.3f * leak);   // as it originally was
+                _glowBoost = leak * 0.35f * power;   // each heave flares the glow
                 if (false && _seam != null)
                 {
                     _seam.color = new Color(1f, 0.96f, 0.72f, Mathf.Clamp01(leak * 1.1f * power)); _seam.rectTransform.localScale = new Vector3(0.75f + 0.35f * leak, 0.6f + 1.0f * leak * power, 1f);
@@ -320,7 +349,7 @@ namespace WordDrop
             if (_seam != null) { _seam.gameObject.SetActive(false); _seamRays.gameObject.SetActive(false); }
             var coinList = new List<RectTransform>(); var coinVel = new List<Vector2>(); var coinFrame = new List<float>(); float coinAcc = 0f;
             var crt = _chest.rectTransform; crt.localRotation = Quaternion.identity; crt.anchoredPosition = Vector2.zero;
-            var glow = _root.Find("ChestGlow").GetComponent<RawImage>(); glow.rectTransform.localScale = Vector3.one;
+            _glowTarget = 0f; _glowBoost = 0f;   // 11-27 Spencer: "you can turn the glow off the chest when it cracks open" - it fades out as the beams take over
             GameAudio.Instance?.PlayCrateBreak(); HapticsManager.Strong();
             // THE OPENING HIT (11-27 Spencer: "there needs to be an immediate response, maybe the screen whites out or something to show
             // something amazing has happened"): on the tap the whole screen goes white and clears in a third of a second, a ring of light
@@ -382,6 +411,7 @@ namespace WordDrop
             for (int i = 0; i < 3; i++) _beam[i].gameObject.SetActive(false);
             foreach (var c in coinList) if (c != null) Destroy(c.gameObject);
             _stage = 2; _title.text = "Pick One!";
+            _glowTarget = 0f; _glowBoost = 0f;   // no chest glow at the pick
             StartCoroutine(ArchTitle());
             _title.transform.SetAsLastSibling();   // 11-27 Spencer: on top of the beams and the rewards' glow (it was drawn under them and washed out)
         }
@@ -407,6 +437,27 @@ namespace WordDrop
                     }
                     for (int mi = 0; mi < info.meshInfo.Length; mi++) { info.meshInfo[mi].mesh.vertices = info.meshInfo[mi].vertices; _title.UpdateGeometry(info.meshInfo[mi].mesh, mi); }
                 }
+                yield return null;
+            }
+        }
+
+        private System.Collections.IEnumerator ChestGlowLoop()
+        {
+            var tf = _root.Find("ChestGlow"); if (tf == null) yield break;
+            var glow = tf.GetComponent<RawImage>(); var soft = tf.Find("Soft") != null ? tf.Find("Soft").GetComponent<Image>() : null; float a = 0f, boost = 0f;
+            while (Open && glow != null && _chest != null)
+            {
+                float dt = Time.unscaledDeltaTime, w = Time.unscaledTime;
+                float tgt = CHEST_GLOW ? _glowTarget : 0f;
+                a = Mathf.MoveTowards(a, tgt, dt * (tgt < a ? 12f : 1.6f));   // eases IN as the screen dims; goes OUT inside the white-out (under 0.1 s), so it is gone when the white clears
+                if (tgt <= 0f) boost = 0f;
+                boost = Mathf.Lerp(boost, CHEST_GLOW ? _glowBoost : 0f, 1f - Mathf.Exp(-dt * 14f));
+                float v = Mathf.Clamp01(a + boost), size = Mathf.Max(0.2f, Mathf.Abs(_chest.rectTransform.localScale.y));
+                glow.rectTransform.anchoredPosition = _chest.rectTransform.anchoredPosition;
+                glow.rectTransform.localScale = Vector3.one * size * (0.92f + 0.10f * boost + Mathf.Sin(w * 2.6f) * 0.03f);
+                glow.rectTransform.localRotation = Quaternion.Euler(0f, 0f, w * 16f);
+                glow.color = new Color(1f, 0.88f, 0.5f, v);
+                if (soft != null) { soft.color = new Color(1f, 0.85f, 0.45f, v * 0.8f); soft.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -w * 16f); }
                 yield return null;
             }
         }
@@ -468,9 +519,10 @@ namespace WordDrop
             // halo (MechanicSplash uses it behind a new power-up), with the game's soft ray texture (Particles/vfx_rays) turning slowly
             // inside it. Gold for every tier; rare / epic are bigger and brighter (the plate carries the tier colour).
             float burst = r.tier == 0 ? 330f : r.tier == 1 ? 400f : 470f;
-            var halo = ProgressComet.AddFx(_glowLayer, ProgressComet.GlowSprite, r.tier == 0 ? new Color(1f, 0.85f, 0.45f, 0.9f) : r.tier == 1 ? new Color(0.35f, 0.95f, 1f, 1f) : new Color(1f, 0.72f, 0.3f, 1f), burst);   // rare = CYAN (11-27 Spencer: "maybe try cyan?") - violet vanished into the violet beams
+            var halo = ProgressComet.AddFx(_glowLayer, ProgressComet.GlowSprite, r.tier == 0 ? new Color(1f, 0.85f, 0.45f, 0.75f) : r.tier == 1 ? new Color(0.35f, 0.95f, 1f, 0.8f) : new Color(1f, 0.72f, 0.3f, 1f), burst);   // rare = CYAN (11-27 Spencer: "maybe try cyan?") - violet vanished into the violet beams
             halo.raycastTarget = false; halo.rectTransform.anchorMin = halo.rectTransform.anchorMax = new Vector2(0.5f, 0.5f); halo.rectTransform.anchoredPosition = node.anchoredPosition + new Vector2(0f, 15f); halo.rectTransform.sizeDelta = new Vector2(burst, burst);
-            var b = Pic("Rays", _glowLayer, new Vector2(0.5f, 0.5f), new Vector2(burst * 0.92f, burst * 0.92f), Resources.Load<Texture2D>("Particles/vfx_rays") ?? s_burstTex, r.tier == 1 ? new Color(0.6f, 0.98f, 1f, 0.85f) : new Color(1f, 0.88f, 0.5f, r.tier == 0 ? 0.7f : 0.9f));
+            var b = Pic("Rays", _glowLayer, new Vector2(0.5f, 0.5f), new Vector2(burst * 0.95f, burst * 0.95f), Resources.Load<Texture2D>("UI/Chest/glow_rays") ?? Resources.Load<Texture2D>("Particles/vfx_rays") ?? s_burstTex,   // 11-27 Spencer picked "12 tightened": vfx_rays_2 with a radial falloff baked in (UI/Chest/glow_rays)
+                r.tier == 1 ? new Color(0.6f, 0.98f, 1f, 1f) : new Color(1f, 0.88f, 0.5f, 1f));
             b.rectTransform.anchoredPosition = node.anchoredPosition + new Vector2(0f, 15f);
             if (halo.material != null) b.material = halo.material;   // the same additive material
             // 11-27 (Spencer, with a Royal Match reward screenshot: "by the badges with the number on the icon i mean this kind of idea";
@@ -508,43 +560,183 @@ namespace WordDrop
                 Pic("TagPlate", node, new Vector2(0.5f, 0.02f), new Vector2(150f, 75f), Resources.Load<Texture2D>(r.tier == 1 ? "UI/Chest/tag_rare" : "UI/Chest/tag_epic"), Color.white);
                 var tg = Txt("Tier", node, new Vector2(0.5f, 0.026f), new Vector2(120f, 30f), r.tier == 1 ? "RARE" : "EPIC", 20, Color.white);   // 11-27: below the icon with a clear gap (it was cutting off the booster art) tg.characterSpacing = 4f;
             }
-            _landed[i] = node.gameObject; StartCoroutine(LandPop(node, b.rectTransform, r.tier));
+            _landed[i] = node.gameObject; StartCoroutine(LandPop(node, b.rectTransform, halo.rectTransform, cnt.rectTransform, r.tier));
             if (_title != null) _title.transform.SetAsLastSibling();   // the title stays above every landed reward
             GameAudio.Instance?.PlayCoinLand(); if (r.tier > 0) { HapticsManager.Medium(); if (r.tier == 2) WordDropFX.Instance?.PlayScreenFlash(2); }
         }
 
-        private System.Collections.IEnumerator LandPop(RectTransform node, RectTransform burst, int tier)
+        // 11-27 (Spencer: the halo "does not look like it scales up with the icons out of nowhere"): everything grows from NOTHING
+        // together - the glow blooms first and a touch bigger (so the light seems to throw the icon out), the icon follows with a
+        // springy overshoot, the number pops in last. Then the idle: rays turn slowly, the glow breathes, the icon pulses at the pick.
+        private System.Collections.IEnumerator LandPop(RectTransform node, RectTransform burst, RectTransform halo, RectTransform num, int tier)
         {
-            float t = 0f; float d = 0.32f;
-            while (t < d && node != null) { t += Time.unscaledDeltaTime; float k = Mathf.Clamp01(t / d); node.localScale = Vector3.one * (1f + Mathf.Sin(k * Mathf.PI) * (0.16f + 0.07f * tier)); yield return null; }
-            while (node != null && Open) { float w = Time.unscaledTime; if (burst != null) { burst.localRotation = Quaternion.Euler(0f, 0f, w * (14f + tier * 8f)); burst.localScale = Vector3.one * (1f + Mathf.Sin(w * 3f) * 0.05f); } node.localScale = Vector3.one * (1f + (_stage == 2 ? Mathf.Sin(w * 4f) * 0.04f : 0f)); yield return null; }
+            float t = 0f; const float D = 0.42f; float over = 0.22f + 0.08f * tier;
+            float Spring(float k) => k <= 0f ? 0f : k >= 1f ? 1f : 1f + over * Mathf.Sin(k * Mathf.PI) * (1f - k) * 2.2f - Mathf.Pow(1f - k, 3f);   // 0 -> overshoot -> 1
+            node.localScale = Vector3.zero; if (burst != null) burst.localScale = Vector3.zero; if (halo != null) halo.localScale = Vector3.zero; if (num != null) num.localScale = Vector3.zero;
+            while (t < D && node != null)
+            {
+                t += Time.unscaledDeltaTime; float k = Mathf.Clamp01(t / D);
+                float g = Spring(Mathf.Clamp01(k / 0.75f)) * (1f + 0.25f * Mathf.Sin(Mathf.Clamp01(k / 0.75f) * Mathf.PI));   // the glow: first, and it swells past its size
+                if (halo != null) halo.localScale = Vector3.one * g; if (burst != null) { burst.localScale = Vector3.one * g; burst.localRotation = Quaternion.Euler(0f, 0f, k * 60f); }
+                node.localScale = Vector3.one * Spring(Mathf.Clamp01((k - 0.12f) / 0.88f));
+                if (num != null) num.localScale = Vector3.one * Spring(Mathf.Clamp01((k - 0.40f) / 0.60f));
+                yield return null;
+            }
+            if (num != null) num.localScale = Vector3.one;
+            while (node != null && Open)
+            {
+                float w = Time.unscaledTime;
+                if (burst != null) { burst.localRotation = Quaternion.Euler(0f, 0f, w * (14f + tier * 8f)); burst.localScale = Vector3.one * (1f + Mathf.Sin(w * 3f) * 0.05f); }
+                if (halo != null) halo.localScale = Vector3.one * (1f + Mathf.Sin(w * 2.2f) * 0.04f);
+                node.localScale = Vector3.one * (1f + (_stage == 2 ? Mathf.Sin(w * 4f) * 0.04f : 0f));
+                yield return null;
+            }
         }
 
+        // ── THE CLAIM (11-27 Spencer: "when you click one of the items for your reward can it fly and hit whatever you added with some
+        // kind of particle animation when it hits wherever it is in the HUD and then update the number to show what you have won?").
+        // The event fades away and the picked reward FLIES to where it belongs: moves -> the MOVES box, a booster -> its slot in the
+        // booster bar, power-ups -> the board squares they land on, coins -> a coin purse that drops in under the HUD (a level has
+        // no coin counter on screen). On landing: a burst of sparkles and a ring, the target jolts, a "+N" floats up and the number
+        // changes there and then. The board stays frozen until it is over (about 1.3 s).
+        private const float PURSE_Y = 245f;   // the coin purse hangs this far below the top of the screen: clear of the HUD bar (178 sat on the Goals box)
         private void Pick(int i)
         {
-            if (!Open) return;
-            var r = _rolled[i]; Open = false;
+            if (!Open || _stage != 2) return;
+            _stage = 3; var r = _rolled[i];
             WDLog.Log($"[Chest] picked {r.title}");
-            StopAllCoroutines(); _canvas.gameObject.SetActive(false);
+            StopAllCoroutines(); StartCoroutine(Claim(r, i));
+        }
+
+        private static Vector2 ScreenOf(RectTransform rt)
+        {
+            var cv = rt.GetComponentInParent<Canvas>(); cv = cv != null ? cv.rootCanvas : null;
+            Camera cam = cv == null || cv.renderMode == RenderMode.ScreenSpaceOverlay ? null : (cv.worldCamera != null ? cv.worldCamera : Camera.main);
+            return RectTransformUtility.WorldToScreenPoint(cam, rt.TransformPoint(rt.rect.center));
+        }
+        private static Vector2 ToLocal(RectTransform root, Vector2 screen) { RectTransformUtility.ScreenPointToLocalPointInRectangle(root, screen, null, out var l); return l; }
+
+        private System.Collections.IEnumerator Claim(Reward r, int i)
+        {
+            var node = _landed[i] != null ? _landed[i].GetComponent<RectTransform>() : null;
+            Vector2 startScreen = node != null ? RectTransformUtility.WorldToScreenPoint(null, node.TransformPoint(new Vector3(0f, 15f, 0f))) : new Vector2(Screen.width * 0.5f, Screen.height * 0.6f);
+            // a canvas of its own, above the event, so the flight survives the event fading out
+            var cgo = new GameObject("ChestFlyCanvas"); cgo.transform.SetParent(transform, false);
+            var cv = cgo.AddComponent<Canvas>(); cv.renderMode = RenderMode.ScreenSpaceOverlay; cv.sortingOrder = 151;
+            var sc = cgo.AddComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(540f, 960f); sc.matchWidthOrHeight = 0.5f;
+            var fr = cgo.GetComponent<RectTransform>();
+            yield return null; Canvas.ForceUpdateCanvases();
+            if (node != null) node.gameObject.SetActive(false);
+            var cg = _root.gameObject.GetComponent<CanvasGroup>(); if (cg == null) cg = _root.gameObject.AddComponent<CanvasGroup>();
+            cg.blocksRaycasts = true;   // still swallows taps while it fades
+
+            // ── where it goes, and what happens there ──
+            var targets = new List<Vector2>(); RectTransform jolt = null; System.Action<int, int> onLand = null; string plus = "+" + r.amount;
+            Texture2D icon = r.kind == Kind.Moves ? Resources.Load<Texture2D>("UI/Chest/moves") : IconFor(r);
+            RectTransform purse = null; TMPro.TextMeshProUGUI purseNum = null; int coinsShown = 0;
             switch (r.kind)
             {
-                case Kind.Coins:
-                    CoinWallet.Add(r.amount); SurvivalManager.PendingBonusCoins += r.amount; LevelMapPanel.Instance?.AddPendingCoinReward(r.amount);
-                    GameAudio.Instance?.PlayCoinLand(); break;
                 case Kind.Moves:
-                    SurvivalManager.Instance?.GrantBonusMoves(r.amount, "chest"); break;
-                case Kind.Booster:
-                    BoosterManager.Instance?.AddCharges(r.id, r.amount); break;
-                case Kind.PowerUps:
-                    var rules = RulesEngine.Instance;
-                    if (rules != null)
-                    {
-                        var keep = new HashSet<Vector2Int>(); int[] kinds = { RulesEngine.SPECIAL_BOMB, RulesEngine.SPECIAL_ROCKET_H, RulesEngine.SPECIAL_ROCKET_V };
-                        for (int k = 0; k < r.amount; k++) rules.PlaceStartSpecial(kinds[k % kinds.Length], 1, keep);
-                        GridManager.Instance?.ReconcileSpecialVisuals(rules);
-                    }
+                {
+                    var mp = HUDManager.Instance != null ? HUDManager.Instance.MovesPanelRT : null; jolt = mp;
+                    targets.Add(mp != null ? ToLocal(fr, ScreenOf(mp)) : new Vector2(fr.rect.width * 0.36f, fr.rect.height * 0.42f));
+                    onLand = (k, n) => { SurvivalManager.Instance?.GrantBonusMoves(r.amount, "chest"); HUDManager.Instance?.PlayMovesGained(r.amount); };   // the readout only counts down unless told a gain landed (the gold-letter path)
                     break;
+                }
+                case Kind.Booster:
+                {
+                    var slot = BoosterHUDSlot.Instance != null ? BoosterHUDSlot.Instance.SlotRect(r.id) : null; jolt = slot;
+                    targets.Add(slot != null ? ToLocal(fr, ScreenOf(slot)) : new Vector2(0f, -fr.rect.height * 0.44f));
+                    onLand = (k, n) => BoosterManager.Instance?.AddCharges(r.id, r.amount);
+                    break;
+                }
+                case Kind.PowerUps:
+                {
+                    var rules = RulesEngine.Instance; var keep = new HashSet<Vector2Int>(); int[] kinds = r.amount == 1 ? new[] { RulesEngine.SPECIAL_ROCKET_H } : new[] { RulesEngine.SPECIAL_BOMB, RulesEngine.SPECIAL_ROCKET_H, RulesEngine.SPECIAL_ROCKET_V };   // 1 = the rocket its card shows (it was landing as a bomb)
+                    if (rules != null) for (int k = 0; k < r.amount; k++) rules.PlaceStartSpecial(kinds[k % kinds.Length], 1, keep);   // the data now; the tiles change as each one lands
+                    var grid = GridManager.Instance;
+                    foreach (var c in keep) if (grid != null && Camera.main != null) targets.Add(ToLocal(fr, Camera.main.WorldToScreenPoint(grid.CellToWorld(c.x, c.y) + new Vector3(grid.BoardSlideOffsetX, 0f, 0f))));
+                    if (targets.Count == 0) targets.Add(Vector2.zero);
+                    onLand = (k, n) => { if (RulesEngine.Instance != null) GridManager.Instance?.ReconcileSpecialVisuals(RulesEngine.Instance); };
+                    plus = null;
+                    break;
+                }
+                default:   // coins: a purse drops in just under the HUD and counts up as they land
+                {
+                    coinsShown = CoinWallet.Balance;
+                    CoinWallet.Add(r.amount); SurvivalManager.PendingBonusCoins += r.amount; LevelMapPanel.Instance?.AddPendingCoinReward(r.amount);
+                    purse = Node("Purse", fr, new Vector2(0.5f, 1f), new Vector2(230f, 115f), new Vector2(0.5f, 0.5f)); purse.anchoredPosition = new Vector2(0f, 90f);
+                    Pic("Plate", purse, new Vector2(0.5f, 0.5f), new Vector2(230f, 115f), Resources.Load<Texture2D>("UI/Chest/tag_rare"), Color.white);
+                    Pic("Coin", purse, new Vector2(0.27f, 0.5f), new Vector2(56f, 56f), s_icons[0], Color.white);
+                    purseNum = Txt("Total", purse, new Vector2(0.60f, 0.5f), new Vector2(120f, 44f), coinsShown.ToString("N0"), 30, Color.white);
+                    jolt = purse; int flyers = 6;
+                    for (int k = 0; k < flyers; k++) targets.Add(new Vector2(-34f, fr.rect.height * 0.5f - PURSE_Y));   // the purse's coin, once it has dropped in
+                    int from = coinsShown, to = coinsShown + r.amount;
+                    onLand = (k, n) => { if (purseNum != null) purseNum.text = Mathf.RoundToInt(Mathf.Lerp(from, to, (k + 1f) / n)).ToString("N0"); };
+                    break;
+                }
             }
+
+            // ── the event fades out (the HUD and the board come back), the purse drops in, the reward flies ──
+            Vector2 start = ToLocal(fr, startScreen); int nFly = targets.Count, landed = 0; float isz = 130f;
+            for (int k = 0; k < nFly; k++)
+            {
+                var img = Pic("Fly" + k, fr, new Vector2(0.5f, 0.5f), new Vector2(isz, isz), icon != null ? icon : s_icons[0], Color.white);
+                img.rectTransform.anchoredPosition = start; if (k > 0) img.color = new Color(1f, 1f, 1f, 0f);
+                int kk = k; StartCoroutine(Fly(fr, img, start, targets[k], 0.08f + k * (r.kind == Kind.Coins ? 0.07f : 0.12f), r.tier, () =>
+                {
+                    landed++; onLand?.Invoke(kk, nFly);
+                    if (jolt != null) StartCoroutine(Jolt(jolt));
+                    if (plus != null && kk == nFly - 1) StartCoroutine(FloatText(fr, targets[kk] + new Vector2(0f, 34f), plus));
+                    GameAudio.Instance?.PlayCoinLand(); if (kk == 0) HapticsManager.Medium();
+                }));
+            }
+            float t = 0f;
+            while (t < 0.3f) { t += Time.unscaledDeltaTime; float k2 = Mathf.Clamp01(t / 0.3f); cg.alpha = 1f - k2; if (purse != null) purse.anchoredPosition = new Vector2(0f, Mathf.Lerp(90f, -PURSE_Y, 1f - Mathf.Pow(1f - k2, 3f))); yield return null; }
+            cg.alpha = 0f;
+            float guard = 0f; while (landed < nFly && guard < 3f) { guard += Time.unscaledDeltaTime; yield return null; }
+            float hold = 0f; while (hold < 0.55f) { hold += Time.unscaledDeltaTime; yield return null; }
+            if (purse != null) { t = 0f; while (t < 0.25f) { t += Time.unscaledDeltaTime; float k2 = Mathf.Clamp01(t / 0.25f); purse.anchoredPosition = new Vector2(0f, Mathf.Lerp(-PURSE_Y, 90f, k2 * k2)); yield return null; } }
+            Open = false; cg.alpha = 1f; _canvas.gameObject.SetActive(false); Destroy(cgo);
+        }
+
+        private System.Collections.IEnumerator Fly(RectTransform layer, RawImage img, Vector2 from, Vector2 to, float delay, int tier, System.Action land)
+        {
+            var rt = img.rectTransform; float d = 0f; while (d < delay) { d += Time.unscaledDeltaTime; yield return null; }
+            img.color = Color.white;
+            Vector2 dir = to - from; Vector2 side = new Vector2(-dir.y, dir.x).normalized * Mathf.Min(170f, dir.magnitude * 0.35f) * (from.x <= to.x ? 1f : -1f); Vector2 ctrl = (from + to) * 0.5f + side;
+            const float D = 0.5f; float t = 0f; float trail = 0f;
+            while (t < D)
+            {
+                t += Time.unscaledDeltaTime; float k = Mathf.Clamp01(t / D), e = k * k * (3f - 2f * k), u = 1f - e;
+                rt.anchoredPosition = u * u * from + 2f * u * e * ctrl + e * e * to;
+                float s = Mathf.Lerp(1f, 0.5f, e) + Mathf.Sin(k * Mathf.PI) * 0.22f; rt.localScale = new Vector3(s, s, 1f); rt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(k * Mathf.PI) * -18f);
+                trail += Time.unscaledDeltaTime; if (trail > 0.035f) { trail = 0f; ProgressComet.Sparkle(layer, rt.position, 22f, new Color(1f, 0.9f, 0.55f, 0.9f), new Vector3(Random.Range(-30f, 30f), Random.Range(-30f, 30f), 0f), 0.35f); }
+                yield return null;
+            }
+            Vector3 at = rt.position; Destroy(img.gameObject);
+            // the hit: a ring that snaps out and a spray of sparkles
+            Color col = tier == 1 ? new Color(0.55f, 0.95f, 1f, 1f) : tier == 2 ? new Color(1f, 0.7f, 0.3f, 1f) : new Color(1f, 0.88f, 0.5f, 1f);
+            for (int n = 0; n < 14; n++) { float a = n / 14f * Mathf.PI * 2f + Random.Range(-0.2f, 0.2f), sp = Random.Range(140f, 300f) * layer.lossyScale.x; ProgressComet.Sparkle(layer, at, Random.Range(22f, 40f), n % 3 == 0 ? Color.white : col, new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * sp, Random.Range(0.4f, 0.65f)); }
+            var ring = Pic("HitRing", layer, new Vector2(0.5f, 0.5f), new Vector2(120f, 120f), Resources.Load<Texture2D>("UI/Chest/glow_rays") ?? s_burstTex, col); ring.rectTransform.position = at;
+            { var probe = ProgressComet.AddFx(layer, ProgressComet.GlowSprite, Color.clear, 4f); if (probe.material != null) ring.material = probe.material; Destroy(probe.gameObject); }
+            land?.Invoke();
+            float h = 0f; while (h < 0.32f && ring != null) { h += Time.unscaledDeltaTime; float k = Mathf.Clamp01(h / 0.32f); ring.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.5f, 2.6f, 1f - (1f - k) * (1f - k)); ring.color = new Color(col.r, col.g, col.b, 1f - k); yield return null; }
+            if (ring != null) Destroy(ring.gameObject);
+        }
+
+        private System.Collections.IEnumerator Jolt(RectTransform rt)
+        {
+            if (rt == null) yield break; Vector3 b = Vector3.one; float t = 0f;   // HUD pieces rest at scale 1
+            while (t < 0.3f && rt != null) { t += Time.unscaledDeltaTime; float k = Mathf.Clamp01(t / 0.3f); rt.localScale = b * (1f + Mathf.Sin(k * Mathf.PI * 3f) * 0.16f * (1f - k)); yield return null; }
+            if (rt != null) rt.localScale = b;
+        }
+
+        private System.Collections.IEnumerator FloatText(RectTransform layer, Vector2 at, string s)
+        {
+            var tx = Txt("Plus", layer, new Vector2(0.5f, 0.5f), new Vector2(160f, 50f), s, 40, Color.white); tx.rectTransform.anchoredPosition = at; float t = 0f;
+            while (t < 0.8f && tx != null) { t += Time.unscaledDeltaTime; float k = Mathf.Clamp01(t / 0.8f); tx.rectTransform.anchoredPosition = at + new Vector2(0f, 60f * (1f - (1f - k) * (1f - k))); tx.rectTransform.localScale = Vector3.one * (k < 0.2f ? Mathf.Lerp(0.4f, 1.15f, k / 0.2f) : 1.15f - 0.15f * k); tx.alpha = k < 0.6f ? 1f : 1f - (k - 0.6f) / 0.4f; yield return null; }
+            if (tx != null) Destroy(tx.gameObject);
         }
 
     }

@@ -360,6 +360,8 @@ namespace WordDrop
         private Objective.HudIcon _shownObjectiveIcon = (Objective.HudIcon)(-1); // sentinel → first set always builds
         private string _shownIconWord; // Word icons share HudIcon.Word but differ by spelled word (WORD/FOUR/WORDS) — track so a length change rebuilds
         private GameObject        _movesPanel;          // "MOVES" framed box (right) — hosts the top-out counter
+        /// <summary>11-27: the MOVES box, for effects that fly into it (the treasure chest's moves reward).</summary>
+        public RectTransform MovesPanelRT => _movesPanel != null ? _movesPanel.transform as RectTransform : null;
         private TextMeshProUGUI   _movesPanelLabel;     // relabelled "RISE IN" in a score run
         private bool _riseWarned;
         private bool _riseCountdownOwnsLabel;
