@@ -2346,6 +2346,22 @@ namespace WordDrop
             while (waited < 5f && ((MatchController.Instance != null && MatchController.Instance.IsProcessing) || _tapDetonating
                                    || WordDropFX.HasActiveExplosions))
             { Tapped(); waited += Time.unscaledDeltaTime; yield return null; }
+            // 11-30: a chest opened by the winning move gets its pick-one event BEFORE the win show (it was silently dropped).
+            { float cw = 0f; while (cw < 120f && ChestRewardModal.ENABLED && (RulesEngine.ChestsPending > 0 || ChestRewardModal.Open)) { cw += Time.unscaledDeltaTime; yield return null; }
+              if (cw > 0f) { WDLog.Log($"[Chest] the win show waited {cw:F1}s for the chest event"); fast = false; } }
+            // 11-30 (Spencer): a chest still CLOSED when the level is passed is forfeit - it poofs away in smoke before the bonus.
+            { var rl = RulesEngine.Instance; var gmx = GridManager.Instance;
+              if (rl != null && gmx != null)
+              {
+                  var gone = rl.ForfeitChests();
+                  if (gone.Count > 0)
+                  {
+                      foreach (var c in gone) WordDropFX.PlayChestPoof(gmx.CellToWorld(c.x, c.y));
+                      gmx.SyncToRulesState(rl); ChestRewardModal.ClearHover();
+                      WDLog.Log($"[Chest] {gone.Count} unopened chest(s) forfeit - poof");
+                      float pw = 0f; while (pw < 0.6f) { pw += Time.unscaledDeltaTime; yield return null; }
+                  }
+              } }
             // LET THE GOAL CHECK SHOW (2026-10-23 Spencer: "when you complete the objective it isnt doing a checkmark in the badge
             // anymore"). The last gem / letter is still FLYING to its goal badge when the level clears (log: gem collected,
             // 0.15s later the bonus began), and EnterRewardMode swaps the goal pictures for the coin counter — so the badge never

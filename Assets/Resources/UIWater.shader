@@ -12,6 +12,11 @@ Shader "UI/Water"
         _Color ("Tint", Color) = (1,1,1,1)
         _MaskTex ("Sea mask (white = water)", 2D) = "black" {}
         _CrestTex ("Crests (R) + swell (G), tileable", 2D) = "black" {}
+        _Mask2Tex ("Cloth mask (R: 0 pinned .. 1 free end)", 2D) = "black" {}
+        _Cloth ("Cloth sway (fraction of the width)", Float) = 0.0032
+        _ClothSpeed ("Cloth speed", Float) = 2.4
+        _Foam ("Shore foam", Float) = 0.55
+        _FoamSpeed ("Shore foam speed", Float) = 0.9
         _CrestColor ("Crest colour", Color) = (0.66, 0.88, 0.97, 1)
         _Strength ("Crest strength", Float) = 0.75
         _Scale ("Tiles across the width", Float) = 3.0
@@ -47,9 +52,9 @@ Shader "UI/Water"
             #include "UnityCG.cginc"
             struct appdata_t { float4 vertex : POSITION; float4 color : COLOR; float2 texcoord : TEXCOORD0; };
             struct v2f { float4 vertex : SV_POSITION; fixed4 color : COLOR; float2 texcoord : TEXCOORD0; };
-            sampler2D _MainTex; sampler2D _MaskTex; sampler2D _CrestTex;
+            sampler2D _MainTex; sampler2D _MaskTex; sampler2D _CrestTex; sampler2D _Mask2Tex;
             fixed4 _Color; fixed4 _CrestColor;
-            float _Strength, _Scale, _Speed, _Aspect, _Swell, _Wobble, _Gate, _Fall, _Fount;
+            float _Strength, _Scale, _Speed, _Aspect, _Swell, _Wobble, _Gate, _Fall, _Fount, _Cloth, _ClothSpeed, _Foam, _FoamSpeed;
             v2f vert (appdata_t v)
             {
                 v2f o; o.vertex = UnityObjectToClipPos(v.vertex); o.texcoord = v.texcoord; o.color = v.color * _Color; return o;
@@ -70,13 +75,27 @@ Shader "UI/Water"
                 float g1  = D(tex2D(_CrestTex, p * 0.60 + float2(-t * 1.30,  t * 0.90)).g);
                 float g2  = D(tex2D(_CrestTex, p * 0.45 + float2( t * 1.10, -t * 0.70) + 0.3).g);
                 float crest = saturate(a * smoothstep(_Gate, _Gate + 0.2, g1) + b * smoothstep(_Gate, _Gate + 0.2, g2) * 0.85);
-                fixed4 col = tex2D(_MainTex, uv + (float2(sw, sw2) - 0.5) * _Wobble * m);
+                // CLOTH: banners sway sideways in a slow wave that is pinned at the rod and grows toward the free end
+                fixed4 mk2 = tex2D(_Mask2Tex, uv);
+                float cl = D(mk2.r);
+                float wave = sin(_Time.y * _ClothSpeed + uv.y * _Aspect * 38.0 + uv.x * 31.0) + 0.45 * sin(_Time.y * _ClothSpeed * 1.7 + uv.y * _Aspect * 61.0 + uv.x * 17.0);
+                float2 cuv = float2(wave * _Cloth * cl, 0);
+                fixed4 col = tex2D(_MainTex, uv + cuv + (float2(sw, sw2) - 0.5) * _Wobble * m);
                 col.rgb *= 1.0 + (sw - 0.5) * 2.0 * _Swell * m;
                 col.rgb = lerp(col.rgb, _CrestColor.rgb, crest * _Strength * m);
+                // SHORE FOAM: a pale ring that rolls out from the walls and fades, never in step all the way round
+                float sh = D(mk2.g);
+                float ph = _Time.y * _FoamSpeed + sw * 5.0 + sw2 * 3.0;
+                float reach = 0.62 - 0.30 * frac(ph * 0.159);                    // the ring travels outward (1 at the wall .. 0 far out)
+                float life = sin(frac(ph * 0.159) * 3.14159);                    // fades in, then out, each trip
+                float rq = (sh - reach) / 0.13;
+                float ring = exp(-rq * rq) * life * step(0.02, sh);
+                float lap = smoothstep(0.80, 1.0, sh) * (0.55 + 0.45 * sin(_Time.y * _FoamSpeed * 1.3 + sw * 6.0));   // the wash right at the stone
+                col.rgb = lerp(col.rgb, fixed3(0.90, 0.98, 1.0), saturate(ring * 0.8 + lap * 0.5) * _Foam);
                 // WATERFALLS: long thin streaks of light running DOWN (the screen's own clock, not the sea's slow one)
                 float ft = _Time.y;
-                float s1 = D(tex2D(_CrestTex, float2(uv.x * 46.0, uv.y * _Aspect * 2.2 + ft * 0.55)).g);
-                float s2 = D(tex2D(_CrestTex, float2(uv.x * 71.0 + 0.4, uv.y * _Aspect * 3.1 + ft * 0.80)).g);
+                float s1 = D(tex2D(_CrestTex, float2(uv.x * 46.0, uv.y * _Aspect * 3.6 + ft * 0.90)).g);   // 11-30: shorter streaks (were stretched too tall)
+                float s2 = D(tex2D(_CrestTex, float2(uv.x * 71.0 + 0.4, uv.y * _Aspect * 5.0 + ft * 1.30)).g);
                 float streak = smoothstep(0.45, 0.8, s1 * 0.6 + s2 * 0.6);
                 col.rgb = lerp(col.rgb, fixed3(1, 1, 1), streak * _Fall * mf);
                 col.rgb *= 1.0 - (1.0 - streak) * 0.10 * mf;

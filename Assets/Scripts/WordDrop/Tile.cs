@@ -1388,6 +1388,7 @@ namespace WordDrop
 
         public void ResetForPool()
         {
+            SetCrateStamp("");
             _bonusLetterHidden = false;
             TreasureHits = 0;                       // a recycled tile must not stay a treasure
             CrateHP = 0;                            // ...or a multi-hit crate (11-03)
@@ -3737,6 +3738,25 @@ namespace WordDrop
         // layer when that art exists). Mirrors RulesCellData.CrateKind; 0 = the wooden crate / the level's vase skin.
         public int CrateKind { get; private set; }
         public void SetCrateKind(int k) { if (CrateKind == k) return; CrateKind = k; if (_isStone) SetStoneVisual(true); }
+        // 11-30 PUZZLE STAMP on a crate / chest: a letter ("only a word with this letter breaks me") or "5+" (a word-length lock).
+        public string CrateStamp { get; private set; } = "";
+        private TextMeshPro _stampTMP;
+        public static float STAMP_SIZE = 6.2f; public static Color STAMP_COLOR = new Color(1f, 0.97f, 0.86f, 1f), STAMP_EDGE = new Color(0.27f, 0.12f, 0.03f, 1f);
+        public void SetCrateStamp(string s)
+        {
+            s = s ?? ""; if (CrateStamp == s) return; CrateStamp = s;
+            if (s.Length == 0) { if (_stampTMP != null) _stampTMP.gameObject.SetActive(false); return; }
+            if (_stampTMP == null)
+            {
+                var go = new GameObject("CrateStamp"); go.transform.SetParent(transform, false); go.transform.localPosition = new Vector3(0f, 0.02f, -0.02f);
+                _stampTMP = go.AddComponent<TextMeshPro>(); var f = GameFont.GetTMP(); if (f != null) _stampTMP.font = f;
+                _stampTMP.fontStyle = FontStyles.Bold; _stampTMP.alignment = TextAlignmentOptions.Center; _stampTMP.enableWordWrapping = false; _stampTMP.overflowMode = TextOverflowModes.Overflow;
+                _stampTMP.rectTransform.sizeDelta = new Vector2(4f, 4f); _stampTMP.sortingOrder = 9;
+                _stampTMP.color = STAMP_COLOR; _stampTMP.outlineColor = STAMP_EDGE; _stampTMP.outlineWidth = 0.28f;
+            }
+            _stampTMP.fontSize = s.Length > 1 ? STAMP_SIZE * 0.72f : STAMP_SIZE; _stampTMP.text = s; _stampTMP.gameObject.SetActive(true);
+        }
+        public static string StampFor(RulesCellData d) => d == null || !d.IsStone ? "" : d.CrateLetter != '\0' ? d.CrateLetter.ToString() : (SurvivalManager.FullBoardActive && d.RequiredWordLength > 0 && RulesEngine.IsChest(d.CrateKind)) ? d.RequiredWordLength + "+" : "";
         private static readonly Sprite[] s_kind = new Sprite[6]; private static bool s_kindTried;
         public static Sprite CrateKindSprite(int kind, bool cracked)
         {

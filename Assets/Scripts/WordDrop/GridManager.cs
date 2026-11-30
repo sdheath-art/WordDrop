@@ -239,8 +239,12 @@ namespace WordDrop
         // fills it and the grid changed rhythm as the board filled. 1.0 makes the empty slot the
         // exact footprint of its tile. Back to 226f/245f for his authored gutter.
         public static float  CELL_SOCKET_W_FRAC = 1.0f;
-        public static float CELL_GRID_INSET   = Tile.BOARD_C ? 0f : 0.05f;   // board C: full-cell checker squares   // gap around each cell, as a fraction of the cell
-        public static float CELL_GRID_RADIUS  = Tile.BOARD_C ? 0f : 0.20f;   // corner radius, as a fraction of the cell
+        // 11-30 BOARD SQUARES (Spencer, from a Royal Match screenshot: "the same square shaded squares on the background ... instead of just
+        // a blank blue colour"; measured there: every square the SAME slightly darker rounded square, a thin line of the board colour
+        // between - not a checker). He picked mock C: squares at floor x (0.875, 0.899, 0.941) on a floor lifted 4%.
+        // Inset 0 + radius 0 + alpha 0 below = the old blank floor.
+        public static float CELL_GRID_INSET   = Tile.BOARD_C ? 0.036f : 0.05f;   // board C: full-cell checker squares   // gap around each cell, as a fraction of the cell
+        public static float CELL_GRID_RADIUS  = Tile.BOARD_C ? 0.112f : 0.20f;   // corner radius, as a fraction of the cell
         /// <summary>The two checkerboard shades. Both start from BOARD_INNER (#453860) nudged
         /// lighter, so the board still reads plum. Push them apart for a stronger check.</summary>
         // 2026-09-10: on the old DARK plum board these were LIGHTER than it. On the new mid-blue
@@ -252,8 +256,8 @@ namespace WordDrop
         // With no panel behind them the sockets carry the grid structure on their own, so they
         // need a touch more presence than they did over the smoked slab.
         // Sockets: also pure black, a touch more alpha so they read as recesses.
-        public static Color CELL_GRID_A = Tile.BOARD_C ? new Color(0f, 0f, 0f, 0f) : new Color(0f, 0f, 0f, 0.16f);
-        public static Color CELL_GRID_B = Tile.BOARD_C ? new Color(0.10f, 0.08f, 0.30f, 0f) : new Color(0f, 0f, 0f, 0.07f);   // board C: checker OFF (11-02 Spencer: 'i dont really like it'); alpha .10 = the mock's 6066AE check
+        public static Color CELL_GRID_A = Tile.BOARD_C ? new Color(0.271f, 0.518f, 0.855f, 0.5f) : new Color(0f, 0f, 0f, 0.16f);   // half-clear (69,132,218) over the floor (93,166,248) = (81,149,233)
+        public static Color CELL_GRID_B = Tile.BOARD_C ? new Color(0.271f, 0.518f, 0.855f, 0.5f) : new Color(0f, 0f, 0f, 0.07f);   // board C: checker OFF (11-02 Spencer: 'i dont really like it'); alpha .10 = the mock's 6066AE check
         private GameObject _cellGridGO;
         private GameObject _specShadowGO;
 
@@ -487,7 +491,8 @@ namespace WordDrop
                     t.ForceRestingFace(); fixes++;
                 }
                 if (t.TreasureHits != c.TreasureHits) { t.SetTreasureHits(c.TreasureHits);    fixes++; }   // treasure repaints after a hit
-                if (t.CrateKind    != c.CrateKind)    { t.SetCrateKind(c.CrateKind);          fixes++; }   // 11-27 egg / stone art
+                if (t.CrateKind    != c.CrateKind)    { t.SetCrateKind(c.CrateKind);          fixes++; }
+                { string st = Tile.StampFor(c); if (t.CrateStamp != st) t.SetCrateStamp(st); }   // 11-30 puzzle stamps   // 11-27 egg / stone art
                 if (t.CrateHP      != c.CrateHP)      { t.SetCrateHP(c.CrateHP);              fixes++; }   // 11-03 multi-hit crate repaints after a hit
                 if (t.IsStone      != c.IsStone)      { t.SetStoneVisual(c.IsStone);          fixes++; Report(col,row,t,"stone",    c.IsStone); }
                 if (c.ShelfPart > 0 && (t.ShelfPart != c.ShelfPart || t.ShelfBooks != c.ShelfBooks || t.ShelfStyle != c.ShelfStyle || t.ShelfKind != c.ShelfKind)) { t.SetShelf(c.ShelfPart, c.ShelfBooks, c.ShelfStyle, c.ShelfKind); t.SetStoneVisual(true); fixes++; }   // BOOKSHELF (11-03)
@@ -1601,7 +1606,7 @@ namespace WordDrop
         // static initializers run in file order, so below it INNER_ASSET read it as false (11-16 shot: still lavender).
         // 11-16 Spencer: "can we try the sky blue board?" -> BOARD_TINT picks the panel: "royal" (64,104,226), "sky" (88,160,238,
         // inner_board_sky@2x, same per-channel scaling), "lavender" (the original). Watch ice on sky - the mock showed it losing contrast.
-        public static string BOARD_TINT = "sky";
+        public static string BOARD_TINT = "skylight";   // 11-30: "sky" lifted 4% (Spencer picked mock C: stronger squares on a slightly lighter floor); "sky" = before
         public static string INNER_ASSET     = Tile.BOARD_C ? "Tiles/inner_board_" + BOARD_TINT + "@2x" : "Tiles/inner_board@2x";   // 11-02 board C
         public static int    INNER_BORDER_PX  = 120;   // clears the 47px corner arc with room to spare
         public static int    INNER_CUT_W      = 248;   // the cut on disk: 120 + 8 + 120
@@ -2239,7 +2244,7 @@ namespace WordDrop
                     if (rulesCell.ShelfPart > 0) { tile.SetShelf(rulesCell.ShelfPart, rulesCell.ShelfBooks, rulesCell.ShelfStyle, rulesCell.ShelfKind); tile.SetStoneVisual(true); }   // BOOKSHELF (11-03): anchored, but not a vault
                     else if (rulesCell.IsAnchored) { tile.SetVaultRequirement(rulesCell.RequiredWordLength); tile.SetVaultVisual(true); } // anchored = treasure vault
                     else if (rulesCell.IsDropTarget) tile.SetDropTargetVisual(true); // HeroWord escort object — NOT a grey rock
-                    else if (rulesCell.IsStone || rulesCell.Letter == '#') { tile.SetTreasureHits(rulesCell.TreasureHits); tile.SetCrateKind(rulesCell.CrateKind); tile.SetCrateHP(rulesCell.CrateHP); tile.SetStoneVisual(true); ApplyWallVisual(tile, rulesCell); }
+                    else if (rulesCell.IsStone || rulesCell.Letter == '#') { tile.SetTreasureHits(rulesCell.TreasureHits); tile.SetCrateKind(rulesCell.CrateKind); tile.SetCrateStamp(Tile.StampFor(rulesCell)); tile.SetCrateHP(rulesCell.CrateHP); tile.SetStoneVisual(true); ApplyWallVisual(tile, rulesCell); }
                     if (rulesCell.IsFrozen) tile.SetFrozenVisual(true);    // ICE: frost overlay (frozen tiles are normal letters)
                     tile.SetInkVisual(rulesCell.Inked);   // 11-27 ink
                     if (rulesCell.IsSwapRefill) tile.SetSwapRefillVisual(true);
@@ -2428,7 +2433,7 @@ namespace WordDrop
                         }
                         else if (rulesCell.IsStone && !visualTile.IsStone)
                         {
-                            visualTile.SetTreasureHits(rulesCell.TreasureHits); visualTile.SetCrateKind(rulesCell.CrateKind); visualTile.SetCrateHP(rulesCell.CrateHP); ApplyWallVisual(visualTile, rulesCell);
+                            visualTile.SetTreasureHits(rulesCell.TreasureHits); visualTile.SetCrateKind(rulesCell.CrateKind); visualTile.SetCrateStamp(Tile.StampFor(rulesCell)); visualTile.SetCrateHP(rulesCell.CrateHP); ApplyWallVisual(visualTile, rulesCell);
                             visualTile.SetStoneVisual(true);
                             fixed_count++;
                         }
@@ -2462,7 +2467,7 @@ namespace WordDrop
                         if (rulesCell.ShelfPart > 0) { tile.SetShelf(rulesCell.ShelfPart, rulesCell.ShelfBooks, rulesCell.ShelfStyle, rulesCell.ShelfKind); tile.SetStoneVisual(true); }   // BOOKSHELF (11-03)
                         else if (rulesCell.IsAnchored) tile.SetVaultVisual(true);   // anchored = treasure vault (chest)
                         else if (rulesCell.IsDropTarget) tile.SetDropTargetVisual(true); // HeroWord escort object — NOT a grey rock
-                        else if (rulesCell.IsStone || rulesCell.Letter == '#') { tile.SetTreasureHits(rulesCell.TreasureHits); tile.SetCrateKind(rulesCell.CrateKind); tile.SetCrateHP(rulesCell.CrateHP); tile.SetStoneVisual(true); ApplyWallVisual(tile, rulesCell); }
+                        else if (rulesCell.IsStone || rulesCell.Letter == '#') { tile.SetTreasureHits(rulesCell.TreasureHits); tile.SetCrateKind(rulesCell.CrateKind); tile.SetCrateStamp(Tile.StampFor(rulesCell)); tile.SetCrateHP(rulesCell.CrateHP); tile.SetStoneVisual(true); ApplyWallVisual(tile, rulesCell); }
                         if (rulesCell.IsFrozen) tile.SetFrozenVisual(true);    // ICE: frost overlay (frozen tiles are normal letters)
                         tile.SetInkVisual(rulesCell.Inked);   // 11-27 ink
                         if (rulesCell.IsSwapRefill) tile.SetSwapRefillVisual(true);

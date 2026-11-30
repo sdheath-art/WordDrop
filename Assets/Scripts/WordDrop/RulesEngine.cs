@@ -1147,7 +1147,7 @@ namespace WordDrop
         public int CountCrateCells()
         {
             int n = 0;
-            for (int c = 0; c < COLS; c++) for (int r = 0; r < ROWS; r++) if (_board[c, r] != null && _board[c, r].IsStone && !_board[c, r].IsDropTarget && _board[c, r].TreasureHits == 0 && _board[c, r].ShelfPart == 0 && !IsBookTray(_board[c, r].CrateKind) && !IsWall(_board[c, r].CrateKind) && !IsChest(_board[c, r].CrateKind)) n++;   // 11-27: book trays belong to the Books goal
+            for (int c = 0; c < COLS; c++) for (int r = 0; r < ROWS; r++) if (_board[c, r] != null && _board[c, r].IsStone && !_board[c, r].IsDropTarget && _board[c, r].TreasureHits == 0 && _board[c, r].ShelfPart == 0 && !IsBookTray(_board[c, r].CrateKind) && !IsWall(_board[c, r].CrateKind) && (ChestIsGoal || !IsChest(_board[c, r].CrateKind))) n++;   // 11-27: book trays belong to the Books goal
             return n;
         }
         /// <summary>BOOKSHELF: books still on the board's shelves (the Books goal reads this).</summary>
@@ -1233,6 +1233,8 @@ namespace WordDrop
         //  NoRefillCols: columns that never get new letters from the top (-1 in the set = the whole board).
         public static string FixedLetters;
         public static bool PuzzleEarnedOnly;   // 11-30: this level never turns a power-up into a flying tome as a rescue - rockets and bombs have to be aimed
+        public static int RefillPerCrate, RefillBudget; private static int s_refillSeen;   // crates-hold-the-letters puzzle (0 = off)
+        public static bool ChestIsGoal;   // 11-30 puzzle levels whose whole point is opening the chest: it counts in the Crates goal
         public static bool PuzzleNoPowerUps;   // this puzzle level makes no power-ups at all
         public static readonly HashSet<int> NoRefillCols = new HashSet<int>();
         /// <summary>Columns that refill with dead consonants only (no Y, no S/H/M/P/R/T: PSST, HMMM, BRRR, PFFT...). Letters in a
@@ -2698,7 +2700,7 @@ namespace WordDrop
             int kind = -1;
             for (int x = 0; x < COLS; x++) for (int y = 0; y < ROWS; y++)
             {
-                var d = _board[x, y]; if (d == null || !d.IsStone || d.IsDropTarget || d.TreasureHits != 0 || d.ShelfPart != 0 || IsBookTray(d.CrateKind) || IsWall(d.CrateKind) || IsChest(d.CrateKind)) continue;
+                var d = _board[x, y]; if (d == null || !d.IsStone || d.IsDropTarget || d.TreasureHits != 0 || d.ShelfPart != 0 || IsBookTray(d.CrateKind) || IsWall(d.CrateKind) || (IsChest(d.CrateKind) && !ChestIsGoal)) continue;   // 11-30: a chest-goal level shows the chest as its goal picture
                 if (kind < 0) kind = d.CrateKind; else if (kind != d.CrateKind) return 0;
             }
             return Mathf.Max(0, kind);
@@ -3003,6 +3005,7 @@ namespace WordDrop
                     // 11-30 PUZZLE LEVELS (Spencer: "the flying tomes smash out the crates first"): a tome never goes for authored ice
                     // or the key letter - it cannot harm them - so on those levels it goes to the crates.
                     if (HasFixedLetters && (d.IsFrozen || (!d.IsStone && IsPuzzleCol(x)))) continue;
+                    if (IsWordLocked(d)) continue;   // 11-30: a tome cannot open a lettered / locked piece
                     // 11-25 (Spencer: the tome "flew to the middle of the screen" instead of the last owl): an owl touching the tome sits
                     // inside the tome's own blast, and everything in the blast was skipped BEFORE this check - so the owl was never
                     // seen and the tome went to a random letter. A blast does not remove an owl, so it is always looked at.
@@ -4901,6 +4904,16 @@ namespace WordDrop
             SnapshotForRain(out var g, out var mv);
             var cells = new List<Vector2Int>();
             if (NoRefillCols.Contains(-1)) return 0;   // 11-30 puzzle: a board that never refills
+            // 11-30 puzzle "crates hold the letters" (Spencer on the no-refill board: "when you run low on letters you cannot pass
+            // the level"): nothing falls in by itself; every crate broken pays RefillPerCrate new letters.
+            int budget = int.MaxValue;
+            if (RefillPerCrate > 0)
+            {
+                if (CratesBroken < s_refillSeen) s_refillSeen = CratesBroken;
+                RefillBudget += (CratesBroken - s_refillSeen) * RefillPerCrate; s_refillSeen = CratesBroken;
+                if (RefillBudget <= 0) return 0;
+                budget = RefillBudget;
+            }
             if (only != null) { foreach (var p in only) if (InBounds(p.x, p.y) && _board[p.x, p.y] == null && !NoRefillCols.Contains(p.x)) cells.Add(p); }
             else
             for (int c = 0; c < COLS; c++)
@@ -4912,6 +4925,12 @@ namespace WordDrop
             }
             if (cells.Count == 0) return 0;
             cells.Sort((a, b) => a.y != b.y ? a.y.CompareTo(b.y) : a.x.CompareTo(b.x));   // bottom-up: each checked against all below/beside
+            if (RefillPerCrate > 0)
+            {   // spread what the crates paid across the columns: the lowest empty square of each column first, then the next row up
+                if (cells.Count > budget) cells.RemoveRange(budget, cells.Count - budget);
+                RefillBudget -= cells.Count;
+                if (!Simulating) WDLog.Log($"[Puzzle] crates paid {cells.Count} letter(s), {RefillBudget} still owed");
+            }
             var letters = new Dictionary<Vector2Int, char>();
             foreach (var p in cells) { letters[p] = DrawNoWordLetter(g, p.x, p.y); mv[p.x, p.y] = true; }
 
@@ -8298,12 +8317,53 @@ namespace WordDrop
         private List<Vector2Int> _crateHitCells = new List<Vector2Int>();
         /// <summary>One hit on a crate. TRUE = this hit BREAKS it (caller clears the cell as before); FALSE = it lost a layer and stays
         /// (or was already hit this step - one layer per crate per resolution, like Royal Match).</summary>
+        /// <summary>11-30: is the square part of a word popped this move that contains the letter?</summary>
+        private bool PoppedWordAtHas(Vector2Int cell, char letter)
+        {
+            if (_poppedWords == null) return false;
+            letter = char.ToUpperInvariant(letter);
+            foreach (var kv in _poppedWords)
+                if (kv.Key != null && kv.Value != null && kv.Value.Contains(cell) && kv.Key.ToUpperInvariant().IndexOf(letter) >= 0) return true;
+            return false;
+        }
+        /// <summary>A crate a blast or a flying tome cannot open: it has a letter stamp or a word-length lock (11-30 puzzle pieces).</summary>
+        public static bool IsWordLocked(RulesCellData d) => d != null && d.IsStone && (d.CrateLetter != '\0' || (SurvivalManager.FullBoardActive && d.RequiredWordLength > 0));
+        /// <summary>Stamp letters on the level's plain crates, in reading order (top row first, left to right); '.' leaves one plain.</summary>
+        public int AssignCrateLetters(string letters)
+        {
+            if (string.IsNullOrEmpty(letters)) return 0; int k = 0, n = 0;
+            for (int y = ROWS - 1; y >= 0; y--) for (int x = 0; x < COLS; x++)
+            {
+                var d = _board[x, y];
+                if (d == null || !d.IsStone || d.IsDropTarget || d.ShelfPart > 0 || d.TreasureHits > 0 || d.CrateKind != 0) continue;
+                if (k >= letters.Length) return n;
+                char ch = letters[k++]; if (char.IsLetter(ch)) { d.CrateLetter = char.ToUpperInvariant(ch); n++; }
+            }
+            return n;
+        }
+        /// <summary>11-30 (Spencer: "if you miss the treasure before passing the level you should forfeit the chest rewards ... maybe it
+        /// poofs away in a cloud of smoke"): take every unopened chest off the board. Returns where they were.</summary>
+        public List<Vector2Int> ForfeitChests()
+        {
+            var gone = new List<Vector2Int>();
+            for (int x = 0; x < COLS; x++) for (int y = 0; y < ROWS; y++)
+            { var d = _board[x, y]; if (d != null && d.IsStone && IsChest(d.CrateKind)) { _board[x, y] = null; gone.Add(new Vector2Int(x, y)); } }
+            return gone;
+        }
+        /// <summary>Lock every chest on the board to words of this many letters or more.</summary>
+        public int LockChests(int minLen)
+        {
+            int n = 0; if (minLen <= 0) return 0;
+            for (int x = 0; x < COLS; x++) for (int y = 0; y < ROWS; y++) { var d = _board[x, y]; if (d != null && d.IsStone && IsChest(d.CrateKind)) { d.RequiredWordLength = minLen; n++; } }
+            if (!Simulating) WDLog.Log($"[Chest] {n} chest(s) locked to {minLen}+ letter words");
+            return n;
+        }
         private bool CrateHit(Vector2Int p, RulesCellData d)
         {
             if (IsWall(d.CrateKind)) return false;   // 11-27: a wall takes no damage from anything
             if (IsChest(d.CrateKind))
             {   // 11-27: the chest opens and is gone like a one-hit crate; in the live game its prize is the pick-1-of-3 card (ChestRewardModal)
-                if (_crateHitThisStep.Add(p) && !Simulating) { ChestsPending++; WDLog.Log($"[Chest] ({p.x},{p.y}) opened"); }
+                if (_crateHitThisStep.Add(p) && !Simulating && !HandManager.BonusBlastRunning) { ChestsPending++; WDLog.Log($"[Chest] ({p.x},{p.y}) opened"); }   // 11-30: never from the end-of-level bonus blasts
                 return true;
             }
             if (IsInkPot(d.CrateKind)) { d.InkTimer = INK_EVERY; if (d.CrateHP <= 1) CleanInk(d.InkId); }   // 11-27: a hit resets the pot's countdown; breaking it cleans its ink
@@ -8959,6 +9019,7 @@ namespace WordDrop
                             // 11-30 PUZZLE LEVELS: a blast never takes authored ice (only the whole word melts it) or a letter in a
                             // no-refill column (the key letter - losing it would make the level unsolvable). Crates there do break.
                             if (HasFixedLetters && (d.IsFrozen || (!d.IsStone && IsPuzzleCol(p.x)))) continue;
+                            if (IsWordLocked(d)) continue;   // 11-30: a lettered / length-locked piece only opens to its word
                             if (d.ShelfPart > 0) { ShelfHit(p, d); continue; }   // BOOKSHELF: a blast knocks one book (the shelf clears itself on the last)
                             if (d.TreasureHits > 0) { if (!TreasureHit(p, d)) continue; _stepTotalScore += ICE_BOUNTY; }   // treasure: one band per hit, opens on the last
                             else if (d.IsStone && SurvivalManager.FullBoardActive) { if (!CrateHit(p, d)) continue; CratesBroken++; _stepTotalScore += ICE_BOUNTY; }   // full board: specials smash crates (Royal Match boxes); 11-03 multi-hit: one layer per blast
@@ -9289,6 +9350,12 @@ namespace WordDrop
                         // CRATE_DIAGONAL: a diagonal step only reaches crates; anything else there is left for its own 4-side check
                         if (d >= 4 && diagCrates && !longCells.Contains(cell) && !(_board[sx, sy] != null && _board[sx, sy].IsStone && !_board[sx, sy].IsDropTarget)) continue;
                         if (checkedStones.Contains(stonePos)) continue;
+                        // 11-30 LETTERED CRATE: only a word that contains its letter breaks it (and another word beside it may still, so
+                        // a refusal here does not mark the crate as checked).
+                        { var lc = _board[sx, sy]; if (lc != null && lc.IsStone && lc.CrateLetter != '\0')
+                          { bool okL = PoppedWordAtHas(cell, lc.CrateLetter);
+                            if (!Simulating) WDLog.Log($"[Lettered] crate '{lc.CrateLetter}' at ({sx},{sy}) touched from ({cell.x},{cell.y}): {(okL ? "BREAKS" : "no")} (popped: {string.Join(",", _poppedWords.ConvertAll(k => k.Key))})");   // TEMP DIAG 11-30
+                            if (!okL) continue; } }
                         checkedStones.Add(stonePos);
                         var adj = _board[sx, sy];
                         // Drop-targets (scrappy prototype) are stone-like but must
@@ -9664,6 +9731,7 @@ namespace WordDrop
         public bool Inked { get; set; }
         public int InkId { get; set; }      // ink pot: its id; inked letter: the pot that inked it
         public int InkTimer { get; set; }   // ink pot: player moves until its next burst
+        public char CrateLetter { get; set; }   // 11-30 LETTERED CRATE: breaks only from a touching word that contains this letter ('\0' = any word)
         public int CrateKind { get; set; }   // 6 = INK POT (RulesEngine.IsInkPot); 3 / 4 / 5 = BOOK TRAY with red / green / gold books (RulesEngine.IsBookTray)
         /// <summary>BOOKSHELF (2026-11-03, Spencer's library piece): a 2x2 ANCHORED blocker made of four stone cells sharing ShelfId.
         /// ShelfPart 0 = not a shelf; 1 = bottom-left (draws the whole shelf), 2 = bottom-right, 3 = top-left, 4 = top-right.

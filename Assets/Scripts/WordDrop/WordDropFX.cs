@@ -2728,6 +2728,25 @@ namespace WordDrop
             seq.Append(sr.DOFade(0f, INK_BURST_FADE)); seq.Join(go.transform.DOScale(full * 1.08f, INK_BURST_FADE));
             seq.OnComplete(() => { if (go != null) Destroy(go); });
         }
+        // 11-30 CHEST POOF (Spencer: an unopened chest at level end "poofs away in a cloud of smoke"): a few soft smoke puffs swell,
+        // drift up and fade where the chest stood. Plain sprites + tweens, drawn above the board.
+        private static Sprite s_poof;
+        public static void PlayChestPoof(Vector3 world)
+        {
+            if (s_poof == null) { var t = Resources.Load<Texture2D>("Particles/smokefree1"); if (t == null) return; s_poof = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), t.width); }
+            var gm = GridManager.Instance; float cell = gm != null ? gm.CellSize : 1.25f;
+            for (int i = 0; i < 7; i++)
+            {
+                var go = new GameObject("ChestPoof"); go.transform.position = world + new Vector3(Random.Range(-0.22f, 0.22f), Random.Range(-0.18f, 0.18f), -0.1f) * cell;
+                var sr = go.AddComponent<SpriteRenderer>(); sr.sprite = s_poof; sr.sortingOrder = 300 + i;
+                float g = Random.Range(0.86f, 1f); sr.color = new Color(g, g * 0.96f, 1f, 0.9f);
+                float s0 = cell * Random.Range(0.35f, 0.55f), s1 = cell * Random.Range(1.1f, 1.7f), dur = Random.Range(0.55f, 0.85f), delay = i * 0.03f;
+                go.transform.localScale = Vector3.one * s0; go.transform.rotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
+                go.transform.DOScale(s1, dur).SetDelay(delay).SetEase(Ease.OutCubic).SetUpdate(true);
+                go.transform.DOMove(go.transform.position + new Vector3(Random.Range(-0.35f, 0.35f), Random.Range(0.25f, 0.7f), 0f) * cell, dur).SetDelay(delay).SetEase(Ease.OutQuad).SetUpdate(true);
+                sr.DOFade(0f, dur * 0.75f).SetDelay(delay + dur * 0.25f).SetUpdate(true).OnComplete(() => { if (go != null) Object.Destroy(go); });
+            }
+        }
         public void PlayCrateDebris(Vector3 pos, int kind = 0)
         {
             var chunks = CrateChunks(kind);

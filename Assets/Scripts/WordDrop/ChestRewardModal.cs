@@ -76,7 +76,10 @@ namespace WordDrop
             if (Open || !ENABLED) return;
             if (RulesEngine.ChestsPending <= 0) { _settled = 0f; return; }
             var sm = SurvivalManager.Instance; var hm = HandManager.Instance;
-            if (sm == null || hm == null || !SurvivalManager.FullBoardActive || SurvivalManager.AwaitingNextLevel) { RulesEngine.ChestsPending = 0; ClearHover(); return; }   // level over: the chest's prize is forfeit
+            // 11-30 (Spencer, watching a level whose last move opened the chest: "that seems like a bug ... it didnt open the chest"):
+            // a chest opened by the WINNING move used to be forfeit. Now the event still runs and the win show waits for it
+            // (HandManager's bonus sequence). Only a level that is really gone drops it.
+            if (sm == null || hm == null || !SurvivalManager.FullBoardActive) { RulesEngine.ChestsPending = 0; ClearHover(); return; }
             if (hm.IsResolvingChain) { _settled = 0f; return; }
             _settled += Time.unscaledDeltaTime;
             if (_settled < 0.7f) return;   // let the fall finish before the board dims

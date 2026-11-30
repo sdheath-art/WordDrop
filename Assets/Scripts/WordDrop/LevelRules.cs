@@ -61,6 +61,10 @@ namespace WordDrop
         public string CrateHits;     // 11-03 multi-hit crates: starting layers picked per crate from this list ("1,2,3"); null = all single-hit
         public string Letters;        // 11-30 puzzle levels: fixed letters mask (RulesEngine.FixedLetters: '.' random, A-Z fixed, a-z fixed + frozen); null = none
         public bool   EarnedOnly;     // 11-30 puzzle levels: no rescue tomes - a power-up stays what the word earned
+        public string CrateLetters;   // 11-30 puzzle: letters stamped on the plain crates in reading order ('.' = none): only a word with that letter breaks one
+        public bool   ChestGoal;      // 11-30 puzzle: opening the chest is the level's goal
+        public int    ChestLock;      // 11-30 puzzle: the chest only opens to a touching word of this many letters or more
+        public int    LettersPerCrate;   // 11-30 puzzle: the board only gets new letters when a crate breaks - this many each (0 = normal refills)
         public bool   NoPowerUps;     // 11-30 puzzle levels: no power-ups are born on this level
         public string DeadRefill;     // 11-30 puzzle levels: columns that refill with dead consonants only, e.g. "0"
         public string NoRefill;       // 11-30 puzzle levels: columns that never refill, e.g. "0" or "0,6"; "all" = the board never refills
@@ -222,7 +226,7 @@ namespace WordDrop
             RulesEngine.CrateLayout = r.CrateLayout; RulesEngine.IceLayout = r.IceLayout; SetPuzzleRules(r);
             RulesEngine.SafeIsPig = r.SafeSkin == "pig"; RulesEngine.ShelfStyleNext = r.ShelfStyle; RulesEngine.ShelfSpotsNext = r.Spots; RulesEngine.SafeHitsNow = r.SafeHits > 0 ? r.SafeHits : RulesEngine.SAFE_HITS; int safes = 0; int books = (r.ShelfBooks > 0 || r.Safes > 0) ? sim.PlaceShelves(r.ShelfBooks, keep, r.Safes, out safes) : 0;   // BOOKSHELF first: crates must not land on its cells (mirrors Apply)
             int crates = r.Crates > 0 ? sim.PlaceCrates(Mathf.RoundToInt(r.Crates * FULL_CRATE_MULT), keep) : 0;
-            if (crates > 0) sim.AssignCrateHits(r.CrateHits);   // 11-03 multi-hit crates (mirrors Apply)
+            if (crates > 0) sim.AssignCrateHits(r.CrateHits); sim.AssignCrateLetters(r.CrateLetters); sim.LockChests(r.ChestLock);   // 11-03 multi-hit crates (mirrors Apply)
             if (r.Grass > 0 && RulesEngine.GRASS_ON) { int gp = sim.PlaceGrass(r.Grass, r.GrassLayout); Goals.Add(new LevelGoal { Type = GoalType.Grass, Target = gp }); }
             else sim.ClearGrass();
             sim.PlaceStartTnt(r.StartTnt != 0 ? Mathf.Max(0, r.StartTnt) : StartTntFor(stage), keep);
@@ -669,6 +673,7 @@ namespace WordDrop
             RulesEngine.FixedLetters = r.Letters; RulesEngine.PuzzleNoPowerUps = r.NoPowerUps; RulesEngine.PuzzleEarnedOnly = r.EarnedOnly; RulesEngine.NoRefillCols.Clear();
             if (r.NoRefill == "all") RulesEngine.NoRefillCols.Add(-1);
             else if (!string.IsNullOrEmpty(r.NoRefill)) foreach (var t in r.NoRefill.Split(',')) if (int.TryParse(t, out int c)) RulesEngine.NoRefillCols.Add(c);
+            RulesEngine.RefillPerCrate = r.LettersPerCrate; RulesEngine.RefillBudget = 0; RulesEngine.ChestIsGoal = r.ChestGoal;
             RulesEngine.DeadRefillCols.Clear();
             if (!string.IsNullOrEmpty(r.DeadRefill)) foreach (var t in r.DeadRefill.Split(',')) if (int.TryParse(t, out int c2)) RulesEngine.DeadRefillCols.Add(c2);
         }
@@ -712,14 +717,14 @@ namespace WordDrop
         // (a draft row) from the moment the game loads, so it is there however level 37 is reached - the FX menu button, the level
         // jump, or the map. His first try jumped to 37 without the button and got the old 'Bookends'. Remove before a tester build.
         public const int WORKBENCH_LEVEL = 37;
-        public static int WorkbenchPuzzle = 2;   // which puzzle level 37 starts as (FX Test Menu buttons switch it)
+        public static int WorkbenchPuzzle = 3;   // which puzzle level 37 starts as (FX Test Menu buttons switch it). 11-30: puzzle 2 DROPPED by Spencer, back to Key Letter
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void InstallWorkbench() { if (WorkbenchPuzzle > 0) InstallPuzzle(WorkbenchPuzzle); }
         public static void InstallPuzzle(int n)
         {
             var row = TABLE[WORKBENCH_LEVEL - 1];
             row.Grass = 0; row.Crates = 0; row.CrateLayout = null; row.CrateHits = null; row.Safes = 0; row.ShelfBooks = 0; row.Gems = 0; row.Ducks = 0; row.Spots = null; row.IceCount = 0; row.IceLayout = null; row.Shape = null;
-            row.Letters = null; row.NoRefill = null; row.DeadRefill = null; row.NoPowerUps = false; row.EarnedOnly = false; row.StartTnt = 0;
+            row.Letters = null; row.NoRefill = null; row.DeadRefill = null; row.NoPowerUps = false; row.EarnedOnly = false; row.LettersPerCrate = 0; row.CrateLetters = null; row.ChestLock = 0; row.ChestGoal = false; row.StartTnt = 0;
             if (n == 1)
             {   // KEY LETTER v2 (Spencer after v1: the column must not spell anything; "chip away one layer at a time maybe through rockets
                 // ... stacked crates with one letter that makes the word"). The key F stands on three crates in a column the board cannot
@@ -735,8 +740,24 @@ namespace WordDrop
             if (n == 2)
             {   // LAST LETTERS: the board NEVER refills - the letters you see are all you get. Six rows of letters over a pyramid of
                 // one-hit crates; every word spends letters for good, so which word you make next to which crates matters.
-                row.Name = "Last Letters"; row.NoRefill = "all"; row.Moves = 12;
+                // v2 (Spencer after v1: "when you run low on letters you cannot pass the level"): THE CRATES HOLD THE LETTERS - nothing
+                // falls in by itself, every crate broken pays 3 new letters. Running low now pushes you at the crates.
+                row.Name = "Last Letters"; row.LettersPerCrate = 3; row.Moves = 14;
                 row.Crates = 15; row.CrateHits = "1"; row.CrateLayout = "@......./......./......./......./......./......./..###../.#####./#######";
+            }
+            if (n == 3)
+            {   // LETTERED CRATES: every crate carries a letter and only a touching word that CONTAINS that letter breaks it. No blast or
+                // tome opens one. A normal full board - the puzzle is reading the stamps and planning words around them.
+                row.Name = "Lettered Crates"; row.Moves = 18; row.Crates = 7; row.CrateHits = "1"; row.CrateLetters = "SPRATLE";   // two vowels in the seven: the bots cannot judge this level (they are not letter-aware), so the first number comes from Spencer
+                row.CrateLayout = "@......./......./......./......./......./......./......./#######/.......";
+            }
+            if (n == 4)
+            {   // THE VAULT SHOT: the chest sits inside unbreakable walls - no word can touch it. Only a rocket or a bomb reaches it.
+                row.Name = "The Vault Shot"; row.Moves = 16; row.Crates = 9; row.ChestGoal = true; row.CrateLayout = "@......./......./......./..WWW../..WGW../..WWW../......./......./.......";
+            }
+            if (n == 5)
+            {   // LONG-WORD LOCK: the chest only opens to a touching word of five letters or more. Short words clear and set up.
+                row.Name = "Long-word Lock"; row.Moves = 14; row.Crates = 1; row.ChestLock = 5; row.ChestGoal = true; row.CrateLayout = "@......./......./......./......./...G.../......./......./......./.......";
             }
             WorkbenchPuzzle = n; OVERRIDES[WORKBENCH_LEVEL] = row;
         }
@@ -1127,7 +1148,7 @@ namespace WordDrop
                     Tile.CrateSkin = r.CrateSkin;   // 11-24 vases: set before the board's tiles are (re)built
                     RulesEngine.SafeIsPig = r.SafeSkin == "pig"; RulesEngine.ShelfStyleNext = r.ShelfStyle; RulesEngine.ShelfSpotsNext = r.Spots; RulesEngine.SafeHitsNow = r.SafeHits > 0 ? r.SafeHits : RulesEngine.SAFE_HITS; int safes = 0; int books = (r.ShelfBooks > 0 || r.Safes > 0) ? rules2.PlaceShelves(r.ShelfBooks, keep, r.Safes, out safes) : 0;   // BOOKSHELF (11-03) first: crates must not land on its cells
                     int crates = r.Crates > 0 ? rules2.PlaceCrates(Mathf.RoundToInt(r.Crates * FULL_CRATE_MULT), keep) : 0;
-                    if (crates > 0) rules2.AssignCrateHits(r.CrateHits);   // 11-03 multi-hit crates
+                    if (crates > 0) rules2.AssignCrateHits(r.CrateHits); rules2.AssignCrateLetters(r.CrateLetters); rules2.LockChests(r.ChestLock);   // 11-03 multi-hit crates
                     if (r.Grass > 0 && RulesEngine.GRASS_ON) { int gp = rules2.PlaceGrass(r.Grass, r.GrassLayout); Goals.Add(new LevelGoal { Type = GoalType.Grass, Target = gp }); }
                     else rules2.ClearGrass();
                     int tnt = rules2.PlaceStartTnt(r.StartTnt != 0 ? Mathf.Max(0, r.StartTnt) : StartTntFor(stage), keep);

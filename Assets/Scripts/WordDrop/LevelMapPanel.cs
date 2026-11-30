@@ -93,7 +93,10 @@ namespace WordDrop
         // 11-30 after Spencer's first recording ("maybe there are too many ripples"): measured crest share 16.6% of the sea vs 6.8% in
         // the reference, changing ~2.5x faster, and the crests had washed the sea to 71,142,184 -> gate up, strength and speed down.
         public static float WATER_STRENGTH = 0.60f, WATER_SCALE = 3.0f, WATER_SPEED = 0.035f, WATER_SWELL = 0.08f, WATER_WOBBLE = 0.004f, WATER_GATE = 0.68f;
-        public static float WATER_FALL = 0.55f, WATER_FOUNTAIN = 0.6f;   // waterfalls + fountain (mask G / B)
+        public static float WATER_FALL = 0.55f, WATER_FOUNTAIN = 0.6f;
+        public static float CLOTH_SWAY = 0.0032f, CLOTH_SPEED = 2.4f;
+        public static float SHORE_FOAM = 0.45f, SHORE_FOAM_SPEED = 0.9f;   // 11-30 foam ring along the walls (second mask, G channel); 0 = still
+        public static bool HOME_PETALS = true;   // 11-30 pink petals drifting off the blossom trees (HomePetals below)   // 11-30 banners sway (second mask, R channel); 0 = still   // waterfalls + fountain (mask G / B)
         private static Material s_waterMat;
         private static Material HomeWaterMaterial(float aspect)
         {
@@ -105,10 +108,11 @@ namespace WordDrop
                 crest.wrapMode = TextureWrapMode.Repeat; crest.filterMode = FilterMode.Bilinear; mask.wrapMode = TextureWrapMode.Clamp;
                 s_waterMat = new Material(sh) { name = "HomeWater" };
                 s_waterMat.SetTexture("_MaskTex", mask); s_waterMat.SetTexture("_CrestTex", crest);
+                var mask2 = Resources.Load<Texture2D>("UI/home_island_library_mask2"); if (mask2 != null) { mask2.wrapMode = TextureWrapMode.Clamp; s_waterMat.SetTexture("_Mask2Tex", mask2); }
                 WDLog.Log($"[HomeWater] on (mask {mask.width}x{mask.height}, crests {crest.width}x{crest.height})");
             }
             s_waterMat.SetFloat("_Aspect", aspect); s_waterMat.SetFloat("_Strength", WATER_STRENGTH); s_waterMat.SetFloat("_Scale", WATER_SCALE);
-            s_waterMat.SetFloat("_Speed", WATER_SPEED); s_waterMat.SetFloat("_Gate", WATER_GATE); s_waterMat.SetFloat("_Fall", WATER_FALL); s_waterMat.SetFloat("_Fount", WATER_FOUNTAIN); s_waterMat.SetFloat("_Swell", WATER_SWELL); s_waterMat.SetFloat("_Wobble", WATER_WOBBLE);
+            s_waterMat.SetFloat("_Speed", WATER_SPEED); s_waterMat.SetFloat("_Gate", WATER_GATE); s_waterMat.SetFloat("_Fall", WATER_FALL); s_waterMat.SetFloat("_Fount", WATER_FOUNTAIN); s_waterMat.SetFloat("_Cloth", CLOTH_SWAY); s_waterMat.SetFloat("_ClothSpeed", CLOTH_SPEED); s_waterMat.SetFloat("_Foam", SHORE_FOAM); s_waterMat.SetFloat("_FoamSpeed", SHORE_FOAM_SPEED); s_waterMat.SetFloat("_Swell", WATER_SWELL); s_waterMat.SetFloat("_Wobble", WATER_WOBBLE);
             return s_waterMat;
         }
         private Vector2 _mapArtSize;  // the cover-fitted size of the map art, in canvas units
@@ -2020,6 +2024,7 @@ namespace WordDrop
                 bgRT.sizeDelta = cover;
                 bgRT.anchoredPosition = MapArtOffset(cover, canvasRect);
                 _mapArtSize = cover;
+                HomePetals.Ensure(bgRT, cover, HOME_ISLAND && HOME_PETALS);
 
                 WDLog.Log($"[LevelMap] map art {mapArt.rect.width}x{mapArt.rect.height} " +
                           $"(aspect {artAspect:F3}) cover-fitted to {cover.x:F0}x{cover.y:F0} " +
@@ -2664,6 +2669,75 @@ namespace WordDrop
             int mid = w * VISIBLE_NODES + 5; // middle-ish level of that world's batch
             Show(mid - 1, mid, () => WDLog.Log($"[LevelMap] debug preview → World {w + 1} ({s_worlds[w].Name})."));
         }
+    }
+
+    /// <summary>11-30 HOME SCREEN PETALS (Spencer: "yes please" to foam + petals): a few pink petals drift off the blossom trees of the
+    /// library island, sway down and across on the breeze, and fade. Small uGUI images parented to the home art, so they sit on the
+    /// picture and hide with it. Tree positions are fractions of THIS picture (x right, y down).</summary>
+    public class HomePetals : MonoBehaviour
+    {
+        public static int MAX = 9; public static float EVERY = 0.75f, LIFE_MIN = 4.5f, LIFE_MAX = 7.5f, SIZE = 11f;
+        private static readonly Vector2[] TREES = { new Vector2(0.242f, 0.349f), new Vector2(0.817f, 0.381f), new Vector2(0.866f, 0.200f), new Vector2(0.113f, 0.664f) };   // 11-30 v5 picture (measured)
+        private static HomePetals s_inst; private static Sprite s_sprite;
+        private class P { public RectTransform rt; public Image img; public float t, life, sway, phase, spin; public Vector2 from, drift; }
+        private readonly List<P> _live = new List<P>(); private readonly List<P> _pool = new List<P>();
+        private Vector2 _size; private float _next;
+
+        public static void Ensure(RectTransform art, Vector2 size, bool on)
+        {
+            if (s_inst == null && on && art != null)
+            {
+                var go = new GameObject("HomePetals", typeof(RectTransform)); go.transform.SetParent(art, false);
+                var rt = (RectTransform)go.transform; rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f); rt.anchoredPosition = Vector2.zero;
+                s_inst = go.AddComponent<HomePetals>();
+            }
+            if (s_inst != null) { s_inst._size = size; s_inst.gameObject.SetActive(on); }
+        }
+        private static Sprite PetalSprite()
+        {
+            if (s_sprite != null) return s_sprite;
+            const int N = 32; var tex = new Texture2D(N, N, TextureFormat.RGBA32, false); var px = new Color[N * N];
+            for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
+            {   // a soft teardrop: an ellipse, pinched at one end
+                float u = (x + 0.5f) / N * 2f - 1f, v = (y + 0.5f) / N * 2f - 1f; float w = 0.55f + 0.35f * (u * 0.5f + 0.5f);
+                float d = u * u + (v / w) * (v / w); float a = Mathf.Clamp01((1f - d) * 3.5f);
+                px[y * N + x] = new Color(1f, 1f, 1f, a);
+            }
+            tex.SetPixels(px); tex.Apply(); tex.filterMode = FilterMode.Bilinear;
+            return s_sprite = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), 100f);
+        }
+        private void Spawn()
+        {
+            P p;
+            if (_pool.Count > 0) { p = _pool[_pool.Count - 1]; _pool.RemoveAt(_pool.Count - 1); p.rt.gameObject.SetActive(true); }
+            else
+            {
+                var go = new GameObject("Petal", typeof(RectTransform)); go.transform.SetParent(transform, false);
+                p = new P { rt = (RectTransform)go.transform, img = go.AddComponent<Image>() }; p.img.sprite = PetalSprite(); p.img.raycastTarget = false;
+            }
+            var tree = TREES[Random.Range(0, TREES.Length)];
+            p.from = new Vector2((tree.x - 0.5f) * _size.x, (0.5f - tree.y) * _size.y) + new Vector2(Random.Range(-0.035f, 0.035f) * _size.x, Random.Range(-0.012f, 0.012f) * _size.y);
+            p.drift = new Vector2(Random.Range(0.10f, 0.24f) * _size.x, -Random.Range(0.05f, 0.11f) * _size.y);   // down and to the right, with the banners' breeze
+            p.t = 0f; p.life = Random.Range(LIFE_MIN, LIFE_MAX); p.sway = Random.Range(6f, 15f); p.phase = Random.Range(0f, 6.28f); p.spin = Random.Range(-140f, 140f);
+            float s = SIZE * Random.Range(0.7f, 1.25f); p.rt.sizeDelta = new Vector2(s, s * 0.72f);
+            float k = Random.Range(0.78f, 1f); p.img.color = new Color(1f, 0.62f + 0.22f * k, 0.84f + 0.12f * k, 0f);
+            _live.Add(p);
+        }
+        private void Update()
+        {
+            float dt = Time.unscaledDeltaTime; _next -= dt;
+            if (_next <= 0f && _live.Count < MAX && _size.x > 1f) { _next = EVERY * Random.Range(0.6f, 1.5f); Spawn(); }
+            for (int i = _live.Count - 1; i >= 0; i--)
+            {
+                var p = _live[i]; p.t += dt; float u = p.t / p.life;
+                if (u >= 1f) { p.rt.gameObject.SetActive(false); _live.RemoveAt(i); _pool.Add(p); continue; }
+                float ease = 1f - (1f - u) * (1f - u) * 0.35f;
+                var pos = p.from + p.drift * (u * ease) + new Vector2(Mathf.Sin(p.t * 1.6f + p.phase) * p.sway, Mathf.Sin(p.t * 2.3f + p.phase) * p.sway * 0.25f);
+                p.rt.anchoredPosition = pos; p.rt.localRotation = Quaternion.Euler(0f, 0f, p.spin * p.t + Mathf.Sin(p.t * 2f + p.phase) * 25f);
+                var c = p.img.color; c.a = Mathf.Clamp01(u * 6f) * Mathf.Clamp01((1f - u) * 3f) * 0.95f; p.img.color = c;
+            }
+        }
+        private void OnDestroy() { if (s_inst == this) s_inst = null; }
     }
 }
 
