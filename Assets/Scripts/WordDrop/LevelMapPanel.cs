@@ -2254,7 +2254,7 @@ namespace WordDrop
                 if (_hudBar != null)
                 {
                     // 10-31 soft shadow under the bar body (hud_bar.png: body 56..400 of 500 px tall, 24..2334 of 2358 wide)
-                    UISeparation.AddShadow((RectTransform)_hudBar.transform, new Vector4(0.01f, 0.20f, 0.01f, 0.112f), 0.20f, 0.08f, 0.5f, 0.5f);
+                    UISeparation.AddShadow((RectTransform)_hudBar.transform, new Vector4(0.0174f, 0.254f, 0.0195f, 0.144f), 0.20f, 0.08f, 0.5f, 0.5f);   // 11-30: insets re-measured for the bar without its outer bevel (were 0.01, 0.20, 0.01, 0.112 = the old body)
                     _heartsText = null;                       // the bar shows LIVES itself (HeartsManager), not continues
                     _coinsText = _hudBar.CoinLabel;
                     _coinsIconRT = _hudBar.CoinIcon;          // the coin cascade still flies into the coin

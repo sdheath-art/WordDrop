@@ -1,10 +1,49 @@
-when,level,name,design,result,moves_used,moves_budget,continues,seconds,streak
-2026-11-30 07:30:00,28,Two Towers (bridge),backfill,won,,36,0,,
-2026-11-30 08:00:00,37,Key Letter v1 (letter column),backfill,won,3,6,0,24,
-2026-11-30 08:33:00,37,Key Letter v4 (3 crates + tomes),backfill,won,7,22,0,60,
-2026-11-30 08:50:00,37,Key Letter v5 (3 crates no tomes),backfill,out_of_moves,29,14,3,164,
-2026-11-30 10:55:00,37,Lettered Crates (dropped),backfill,out_of_moves,38,18,4,569,
-2026-11-30 11:00:00,38,Cold Feathers,backfill,won,33,44,0,138,
-2026-11-30 11:03:00,39,The Keep,backfill,won,30,44,0,163,
-2026-11-30 11:06:00,40,Harvest,backfill,won,28,42,0,173,
-2026-11-30 11:31:59,27,Egg Nest,fedde29d,won,26,36,0,132,13
+when,level,name,design,result,moves_used,moves_budget,continues,seconds,streak,streak_bonus
+2026-11-30 07:30:00,28,Two Towers (bridge),backfill,won,,36,0,,,on
+2026-11-30 08:00:00,37,Key Letter v1 (letter column),backfill,won,3,6,0,24,,on
+2026-11-30 08:33:00,37,Key Letter v4 (3 crates + tomes),backfill,won,7,22,0,60,,on
+2026-11-30 08:50:00,37,Key Letter v5 (3 crates no tomes),backfill,out_of_moves,29,14,3,164,,on
+2026-11-30 10:55:00,37,Lettered Crates (dropped),backfill,out_of_moves,38,18,4,569,,on
+2026-11-30 11:00:00,38,Cold Feathers,backfill,won,33,44,0,138,,on
+2026-11-30 11:03:00,39,The Keep,backfill,won,30,44,0,163,,on
+2026-11-30 11:06:00,40,Harvest,backfill,won,28,42,0,173,,on
+2026-11-30 11:31:59,27,Egg Nest,fedde29d,won,26,36,0,132,13,on
+2026-11-30 11:57:15,27,Egg Nest,fedde29d,out_of_moves,36,36,0,186,14,on
+2026-11-30 11:58:03,27,Egg Nest,fedde29d,out_of_moves,41,36,1,234,14,on
+2026-11-30 11:58:49,27,Egg Nest,fedde29d,won,44,36,2,280,14,on
+2026-11-30 12:01:28,28,Two Towers,f9900d20,won,25,36,0,153,15,on
+2026-11-30 12:04:02,29,The Dig,0eed30a3,won,16,36,0,143,16,on
+2026-11-30 12:05:46,30,Landslide,87c78d3b,won,13,34,0,93,17,on
+2026-11-30 12:11:40,31,Keyhole,bca4f63e,won,23,30,0,339,18,on
+2026-11-30 12:14:14,32,Stone Belt,e0ce6b54,won,15,26,0,127,19,on
+2026-11-30 12:19:23,33,Bookcase,585cef7e,out_of_moves,36,36,0,260,20,off
+2026-11-30 12:19:43,33,Bookcase,585cef7e,out_of_moves,41,36,1,279,20,off
+2026-11-30 12:19:58,33,Bookcase,585cef7e,out_of_moves,46,36,2,294,20,off
+2026-11-30 12:20:13,33,Bookcase,585cef7e,won,50,36,3,309,20,off
+2026-11-30 12:25:11,33,Bookcase,29d7ab59,won,32,36,0,224,21,off
+2026-11-30 12:28:42,34,Twin Safes,35030edb,won,27,36,0,180,22,off
+2026-11-30 12:31:05,35,The Keep,981e8d12,won,15,36,0,128,23,off
+2026-11-30 12:37:18,36,Ink Glass,633afef2,won,35,36,0,353,24,off
+2026-11-30 13:11:55,1,First Gems,84f7d903,won,15,27,0,81,0,off
+2026-11-30 13:13:00,2,Gem Swipe,675f5e84,won,14,28,0,53,1,off
+2026-11-30 13:28:22,3,Rocket,675f5e84,won,19,39,0,912,2,off
+2026-11-30 13:29:27,4,Bomb,86be3891,won,13,39,0,53,3,off
+2026-11-30 13:31:14,5,Royal Orb,ec7b2363,won,20,33,0,96,4,off
+2026-11-30 13:41:26,37,Key Letter,f4ec695e,out_of_moves,14,14,0,471,5,off
+2026-11-30 13:42:47,37,Key Letter,f4ec695e,out_of_moves,19,14,1,552,5,off
+2026-11-30 13:42:55,37,Key Letter,f4ec695e,won,21,14,2,560,5,off
+2026-11-30 13:44:19,38,Cold Feathers,f5db037f,won,15,44,0,77,6,off
+2026-11-30 13:45:16,37,Last Letters,2da7e353,out_of_moves,14,14,0,51,7,off
+2026-11-30 13:45:27,37,Last Letters,2da7e353,won,19,14,1,61,7,off
+2026-11-30 13:48:02,37,The Vault Shot,65fe7d60,out_of_moves,16,16,0,106,8,off
+2026-11-30 13:48:18,37,The Vault Shot,65fe7d60,out_of_moves,21,16,1,122,8,off
+2026-11-30 13:56:47,1,First Gems,53c3679c,won,8,27,0,115,10,off
+2026-11-30 13:57:55,2,Gem Swipe,788f3b60,won,12,32,0,58,11,off
+2026-11-30 14:02:32,1,First Gems,53c3679c,won,7,27,0,52,12,off
+2026-11-30 14:03:48,2,Gem Swipe,788f3b60,won,19,32,0,70,13,off
+2026-11-30 14:04:56,3,Rocket,9b058225,won,13,39,0,60,14,off
+2026-11-30 14:06:48,4,Bomb,86be3891,won,14,39,0,105,15,off
+2026-11-30 14:09:11,1,First Gems,53c3679c,won,8,27,0,55,16,off
+2026-11-30 14:11:10,2,Gem Swipe,788f3b60,out_of_moves,32,32,0,109,17,off
+2026-11-30 14:11:16,2,Gem Swipe,788f3b60,won,33,32,1,115,17,off
+2026-11-30 14:15:23,3,Rocket,9b058225,won,16,39,0,158,0,off

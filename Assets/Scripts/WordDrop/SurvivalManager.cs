@@ -728,6 +728,7 @@ namespace WordDrop
         }
         /// <summary>Current stage number (1, 2, 3, … unbounded).</summary>
         public int CurrentStageIndex => _currentStageIndex;
+        public int ContinuesInRun => _continuesInRun;   // 11-30 playtest ledger (it counts continues per LEVEL from this)
 
         /// <summary>Debrief: last stage reached before run ended.</summary>
         public int LastStageReached => _lastStageReached;

@@ -321,7 +321,10 @@ namespace WordDrop
             // whatever is on screen. The second / third buttons force a rare / epic card so those bursts can be seen.
             // 11-30 PUZZLE WORKBENCH (Spencer: "generate one level at a time, i can playtest it and tell you what to tweek"): each button
             // puts ONE puzzle level on as level 37 and jumps to it. Order and difficulty get sorted later.
-            { string[] pz = { "PUZZLE 1: Key Letter", "PUZZLE 2: Last Letters (dropped)", "PUZZLE 3: Lettered Crates (dropped)", "PUZZLE 4: The Vault Shot", "PUZZLE 5: Long-word Lock" };
+            if (GUI.Button(new Rect(0, innerY, PANEL_W - 20, BTN_H), "PLAYTEST: streak head start is " + (PlaytestLedger.NoStreakBonus ? "OFF" : "ON") + "  (tap to switch)", _btnStyle))
+                PlaytestLedger.NoStreakBonus = !PlaytestLedger.NoStreakBonus;   // 11-30: takes effect on the next level started
+            innerY += BTN_H + GAP;
+            { string[] pz = { "PUZZLE 1: Key Letter", "PUZZLE 2: Last Letters (dropped)", "PUZZLE 3: Lettered Crates (dropped)", "PUZZLE 4: The Vault Shot", "PUZZLE 5: Long-word Lock", "PIECE 6: Bookcase (open shelves)" };
               for (int pi = 0; pi < pz.Length; pi++)
               {
                   if (GUI.Button(new Rect(0, innerY, PANEL_W - 20, BTN_H), pz[pi] + (LevelRules.WorkbenchPuzzle == pi + 1 ? "  <" : ""), _btnStyle))

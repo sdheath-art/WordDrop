@@ -2580,6 +2580,11 @@ namespace WordDrop
             // lanes work in swipe mode when every letter sits beside a piece (11-27 Two Halves test), so the old no-split rule is lifted.
             ["towers"]    = "###.###/###.###/###.###/###.###/###.###/###.###/###.###/###.###/###.###",
             ["bridge"]    = "###.###/###.###/#######/###.###/###.###/###.###/###.###/###.###/###.###",   // 11-30 Spencer picked mock B: one row joins the two towers, two rows above the eggs
+            // 11-30 (Spencer: "make the first couple of levels less letter dense and simpler so its not so overwhelming when entering the
+            // game"): small boards for the opening levels - 30 letters, then 35, against 63 on the full board.
+            ["start1"]    = "......./......./.#####./.#####./.#####./.#####./.#####./.#####./.......",
+            ["start2"]    = "......./......./#######/#######/#######/#######/#######/......./.......",
+            ["start3"]    = "..###../..###../#######/#######/#######/..###../..###../..###../.......",   // 11-30 level 3: a cross, 36 letters - the rocket lesson's five-letter word fits across the three full rows or down the three middle columns
             ["keycol"]    = "#...###/#...###/#...###/#...###/#...###/#...###/#...###/#...###/#######",   // 11-30 puzzle: a 1-wide column joined to the board only by a 3-square bridge
             ["keycol2"]   = "#.#####/#.#####/#.#####/#.#####/#.#####/#.#####/#.#####/#.#####/#######",   // 11-30 puzzle: short key column beside a 5-wide board, ice bridge on the bottom row
             ["tee"]       = "#######/#######/#######/.#####./.#####./.#####./.#####./.#####./.#####.",
@@ -3115,7 +3120,11 @@ namespace WordDrop
         }
 
         /// <summary>TNT letters: put dynamite on <paramref name="count"/> ordinary letters in the middle band of the board.</summary>
-        public int PlaceStartTnt(int count, HashSet<Vector2Int> keep) => PlaceStartSpecial(SPECIAL_TNT, count, keep);
+        // 11-30 (Spencer on level 28: "im not sure why you put two tnts next to eachother"): start dynamite was dropped on random
+        // squares with no spacing, and the per-level seed made it the same two touching squares every time. Now at least
+        // START_TNT_GAP squares apart (one dynamite is unaffected).
+        public static int START_TNT_GAP = 3;
+        public int PlaceStartTnt(int count, HashSet<Vector2Int> keep) => PlaceStartSpecial(SPECIAL_TNT, count, keep, count > 1 ? START_TNT_GAP : 0);
         /// <summary>Put <paramref name="count"/> specials of <paramref name="kind"/> on plain, low-value letters away from the edges
         /// (start TNT, win-streak rockets/bombs/discos). Cells join <paramref name="keep"/>.</summary>
         public int PlaceStartSpecial(int kind, int count, HashSet<Vector2Int> keep, int minGap = 0)
@@ -8350,6 +8359,23 @@ namespace WordDrop
             { var d = _board[x, y]; if (d != null && d.IsStone && IsChest(d.CrateKind)) { _board[x, y] = null; gone.Add(new Vector2Int(x, y)); } }
             return gone;
         }
+        /// <summary>11-30 (Spencer on level 31: "i could shoot a rocket right at the chest and get it immediately without breaking the
+        /// stone blocks at all"): a rocket's line runs through every piece, so a chest ringed by stone was no better protected than
+        /// one in the open. A chest with a BREAKABLE piece (crate, stone, egg, tray, ink pot) still touching one of its four sides is
+        /// guarded: no blast opens it. Unbreakable walls do not count (The Vault Shot needs a blast to get in). false = old rule.</summary>
+        public static bool CHEST_GUARDS = true;
+        private bool ChestGuarded(Vector2Int p)
+        {
+            if (!CHEST_GUARDS) return false;
+            int[] dx = { 1, -1, 0, 0 }, dy = { 0, 0, 1, -1 };
+            for (int i = 0; i < 4; i++)
+            {
+                int x = p.x + dx[i], y = p.y + dy[i]; if (!InBounds(x, y)) continue;
+                var n = _board[x, y];
+                if (n != null && n.IsStone && !n.IsDropTarget && n.ShelfPart == 0 && n.TreasureHits == 0 && !IsWall(n.CrateKind) && !IsChest(n.CrateKind)) return true;
+            }
+            return false;
+        }
         /// <summary>Lock every chest on the board to words of this many letters or more.</summary>
         public int LockChests(int minLen)
         {
@@ -9020,6 +9046,7 @@ namespace WordDrop
                             // no-refill column (the key letter - losing it would make the level unsolvable). Crates there do break.
                             if (HasFixedLetters && (d.IsFrozen || (!d.IsStone && IsPuzzleCol(p.x)))) continue;
                             if (IsWordLocked(d)) continue;   // 11-30: a lettered / length-locked piece only opens to its word
+                            if (IsChest(d.CrateKind) && ChestGuarded(p)) continue;   // 11-30: a blast cannot reach a chest that is still boxed in
                             if (d.ShelfPart > 0) { ShelfHit(p, d); continue; }   // BOOKSHELF: a blast knocks one book (the shelf clears itself on the last)
                             if (d.TreasureHits > 0) { if (!TreasureHit(p, d)) continue; _stepTotalScore += ICE_BOUNTY; }   // treasure: one band per hit, opens on the last
                             else if (d.IsStone && SurvivalManager.FullBoardActive) { if (!CrateHit(p, d)) continue; CratesBroken++; _stepTotalScore += ICE_BOUNTY; }   // full board: specials smash crates (Royal Match boxes); 11-03 multi-hit: one layer per blast
@@ -9562,7 +9589,10 @@ namespace WordDrop
                 foreach (var c in allExplodedCells) if (InBounds(c.x, c.y) && preGems[c.x, c.y]) { gg++; where.Append($" ({c.x},{c.y})"); (gemCells ??= new List<Vector2Int>()).Add(c); }
                 if (gg > 0) { LevelRules.Collected += gg; LevelRules.CollectAwaitingFly += gg; LevelRules.CollectAwaitingSince = Time.unscaledTime; WDLog.Log($"[Goal] collected {gg} gem(s) at{where} -> {LevelRules.Collected}"); }
             }
-            ExplodedTilesTotal += allExplodedCells.Count;   // running count — bonus coins read the delta (full board refills, so occupancy can't)
+            // 11-30 (Spencer watching a bot run: "the coin reward must be bugged if it gave you 2020 coins"): this counter is shared by
+            // every copy of the rules, so trial explosions on a SIMULATED board (the bot planning its next move, a hint search)
+            // during the end-of-level bonus were paid out as coins - 1953 from a blast that cleared about 20 tiles. Real board only.
+            if (!Simulating) ExplodedTilesTotal += allExplodedCells.Count;   // running count — bonus coins read the delta (full board refills, so occupancy can't)
 
             // if (swapRefillCount > 0 || editRefillCount > 0 || wildRefillCount > 0)
 //                 WDLog.Log($"[RulesEngine] DoExplode: refills collected — swap={swapRefillCount} edit={editRefillCount} wild={wildRefillCount}");

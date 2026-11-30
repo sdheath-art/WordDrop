@@ -16,8 +16,16 @@ namespace WordDrop
     public class BoardShuffle : MonoBehaviour
     {
         public static bool  ON = true;
+        // 11-30 (Spencer, after it annoyed him on three levels in one session): "that shuffle mechanic i think we take that out unless
+        // its because there are no word possibilities. in that case i think there should be a pop up that says Out of word
+        // possibilities. Shuffling the board ... a lot of the time it caught me and fired while i was trying to make moves".
+        //  - GOAL_HELP_ON false: the goal-area "fresh letters" re-deal (struggle helper) no longer runs at all.
+        //  - the dead-board shuffle stays (no word can be made), waits longer for the board to be still, and says so in a bubble
+        //    before any letter moves.
+        public static bool  GOAL_HELP_ON = false;
+        public static float POPUP_HOLD = 1.35f;
         public static int   SHUFFLE_BELOW = 1, TARGET_SWAPS = 3;
-        public static float SETTLE = 0.6f, CARD_IN = 0.25f, CARD_HOLD = 0.55f, FLY = 0.45f, FLY_STAGGER = 0.12f;
+        public static float SETTLE = 1.0f, CARD_IN = 0.25f, CARD_HOLD = 0.55f, FLY = 0.45f, FLY_STAGGER = 0.12f;
         private static BoardShuffle s_inst;
         private float _stillSince = -1f, _nextPoll;
         private string _checkedSig;
@@ -73,7 +81,7 @@ namespace WordDrop
             // want this happening on every level"). After that the hint is the only help.
             int lvl = SurvivalManager.Instance != null ? SurvivalManager.Instance.CurrentStageIndex : -1;
             if (lvl != _helpLevel) { _helpLevel = lvl; _helpsThisLevel = 0; }
-            if (_goalDead && struggling && moves != _refreshedAtMove && _helpsThisLevel < GOAL_HELP_MAX_PER_LEVEL)
+            if (GOAL_HELP_ON && _goalDead && struggling && moves != _refreshedAtMove && _helpsThisLevel < GOAL_HELP_MAX_PER_LEVEL)
             {
                 _refreshedAtMove = moves; _helpsThisLevel++;   // at most once per move: if it can't be fixed, the player moves on
                 WDLog.Log($"[GoalShuffle] goal area dead + struggling (misses {HandManager.NoWordStreak}, idle {Time.unscaledTime - _stillSince:F0}s)");
@@ -83,7 +91,7 @@ namespace WordDrop
         private bool _goalDead;
         /// <summary>The goal-area help will run when the player struggles (goal area dead, not yet used this level) - HintManager
         /// holds the free hint back meanwhile so the two never fire on top of each other (10-31).</summary>
-        public static bool GoalHelpPending => ON && s_inst != null && s_inst._goalDead && !Running
+        public static bool GoalHelpPending => ON && GOAL_HELP_ON && s_inst != null && s_inst._goalDead && !Running
             && s_inst._helpsThisLevel < GOAL_HELP_MAX_PER_LEVEL
             && (SurvivalManager.Instance == null || s_inst._helpLevel == SurvivalManager.Instance.CurrentStageIndex);
         public static int   GOAL_HELP_MISSES = 3, GOAL_HELP_MAX_PER_LEVEL = 1;
@@ -105,13 +113,15 @@ namespace WordDrop
             hm.IsInteractable = false;
             SwipeWordInput.Instance?.DropRemembered();
             var card = ShowCard(grid);
-            yield return new WaitForSeconds(CARD_IN + CARD_HOLD);
+            var popup = ShowPopup("Out of words!", "Shuffling the board");
+            yield return new WaitForSecondsRealtime(popup != null ? POPUP_HOLD : CARD_IN + CARD_HOLD);
 
             var moves = rules.ShuffleForWords(TARGET_SWAPS, _rng);
             if (moves != null && moves.Count > 0) yield return FlyMoves(moves, grid, rules);
             else WDLog.Log("[Shuffle] no better deal found - board left as is");
 
             if (card != null) card.DOFade(0f, 0.25f).OnComplete(() => { if (card != null) Destroy(card.gameObject); });
+            if (popup != null) { var pg = popup.GetComponent<CanvasGroup>(); var pgo = popup; pg.DOFade(0f, 0.3f).SetUpdate(true).OnComplete(() => { if (pgo != null) Destroy(pgo); }); }
             HandManager.NoWordStreak = 0;
             _checkedSig = BoardSig(rules);
             SwipeWordInput.Instance?.DropRemembered();
@@ -211,6 +221,29 @@ namespace WordDrop
 
         /// <summary>"No words! Shuffling" over the board centre - plain text with a soft shadow, no pill (10-29 Spencer called the
         /// BONUS! pill cheesy).</summary>
+        /// <summary>11-30: the "out of words" bubble - the tutorial bubble art (UI/Panel/tut_bubble) with the game's button font, popped in
+        /// over the middle of the screen on its own canvas. Returns the canvas object (has a CanvasGroup) or null.</summary>
+        private static GameObject ShowPopup(string title, string sub)
+        {
+            var btex = Resources.Load<Texture2D>("UI/Panel/tut_bubble"); if (btex == null) return null;
+            var root = new GameObject("ShufflePopup", typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler), typeof(CanvasGroup));
+            var cv = root.GetComponent<Canvas>(); cv.renderMode = RenderMode.ScreenSpaceOverlay; cv.sortingOrder = 140;
+            var sc = root.GetComponent<UnityEngine.UI.CanvasScaler>(); sc.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(720f, 1560f); sc.matchWidthOrHeight = 0f;
+            var cg = root.GetComponent<CanvasGroup>(); cg.blocksRaycasts = false; cg.interactable = false; cg.alpha = 0f;
+            var p = new GameObject("Bubble", typeof(RectTransform), typeof(UnityEngine.UI.Image)); p.transform.SetParent(root.transform, false);
+            var rt = (RectTransform)p.transform; rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f); rt.pivot = new Vector2(0.5f, 0.5f); rt.sizeDelta = new Vector2(560f, 236f); rt.anchoredPosition = new Vector2(0f, 40f);
+            var img = p.GetComponent<UnityEngine.UI.Image>(); img.raycastTarget = false; img.type = UnityEngine.UI.Image.Type.Sliced;
+            float bb = TutorialOverlay.GOLD_BORDER;
+            img.sprite = Sprite.Create(btex, new Rect(0, 0, btex.width, btex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(bb, bb, bb, bb));
+            var tg = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI)); tg.transform.SetParent(rt, false);
+            var tr = (RectTransform)tg.transform; tr.anchorMin = Vector2.zero; tr.anchorMax = Vector2.one; tr.offsetMin = new Vector2(24f, 18f); tr.offsetMax = new Vector2(-24f, -18f);
+            var t = tg.GetComponent<TextMeshProUGUI>(); t.raycastTarget = false; t.richText = true;
+            var bf = Resources.Load<TMP_FontAsset>("WordSlop Button SDF"); if (bf != null) { t.font = bf; t.fontSharedMaterial = bf.material; }
+            t.alignment = TextAlignmentOptions.Center; t.color = LevelIntroModal.V2_LABEL_INK; t.fontSize = 46f; t.textWrappingMode = TextWrappingModes.NoWrap;
+            t.text = title + "\n<size=66%>" + sub + "</size>";
+            rt.localScale = Vector3.one * 0.7f; rt.DOScale(1f, 0.28f).SetEase(Ease.OutBack, 1.8f).SetUpdate(true); cg.DOFade(1f, 0.18f).SetUpdate(true);
+            return root;
+        }
         public static bool SHOW_CARDS = false;   // 10-30: no shuffle text until the display-text style is approved (Spencer: text "looks cheezy")
         private static TextMeshPro ShowCard(GridManager grid, string text = null)
         {

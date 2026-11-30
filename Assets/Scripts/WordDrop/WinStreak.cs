@@ -47,6 +47,7 @@ namespace WordDrop
             PreBoosters.ClearStreak();
             if (s_pendingLoss) { WDLog.Log($"[Streak] loss not rescued — streak {Count} reset to 0"); Reset(); }
             if (!ON || rules == null || LevelRules.BonusLevelActive) return 0;
+            if (PlaytestLedger.NoStreakBonus) { if (Count > 0) WDLog.Log($"[Streak] streak {Count} - head start OFF for playtesting (FX Test Menu)"); return 0; }
             // NOT ON EARLY / TEACHING LEVELS (2026-10-23 Spencer: "i just won that level in 2 moves" — streak 6 put rocket + bomb +
             // disco + the start TNT on 6-gem L1; one combo took all 5 gems). Wins still count; the reward waits for bigger levels.
             var sm = SurvivalManager.Instance;

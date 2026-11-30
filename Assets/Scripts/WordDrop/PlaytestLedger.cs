@@ -15,8 +15,17 @@ namespace WordDrop
     public static class PlaytestLedger
     {
         public static bool ON = true;
+        /// <summary>11-30 (Spencer: "i should probably be playing these without any bonus powerups too"): in the EDITOR the win-streak
+        /// head start (rocket / bomb dropped in at level start) is OFF by default, so his move counts measure the level itself.
+        /// FX Test Menu flips it; saved between sessions. Builds are never affected.</summary>
+        public static bool NoStreakBonus
+        {
+            get => Application.isEditor && PlayerPrefs.GetInt("wd_playtest_nostreak", 1) == 1;
+            set { PlayerPrefs.SetInt("wd_playtest_nostreak", value ? 1 : 0); PlayerPrefs.Save(); }
+        }
         private static float s_levelStart;
-        public static void LevelStarted() { s_levelStart = Time.realtimeSinceStartup; }
+        private static int s_contAtStart;
+        public static void LevelStarted() { s_levelStart = Time.realtimeSinceStartup; s_contAtStart = SurvivalManager.Instance != null ? SurvivalManager.Instance.ContinuesInRun : 0; }
 
         public static void Record(string result, int internalStage, int movesUsed, int budget, int continues)
         {
@@ -32,9 +41,10 @@ namespace WordDrop
                 string fp = ((uint)design.GetHashCode()).ToString("x8");
                 string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "Playtests"); Directory.CreateDirectory(dir);
                 string file = Path.Combine(dir, "spencer_playtests.csv");
-                if (!File.Exists(file)) File.WriteAllText(file, "when,level,name,design,result,moves_used,moves_budget,continues,seconds,streak\n");
+                if (!File.Exists(file)) File.WriteAllText(file, "when,level,name,design,result,moves_used,moves_budget,continues,seconds,streak,streak_bonus\n");
+                continues = Mathf.Max(0, continues - s_contAtStart);   // the game counts continues per RUN; a level only owns the ones used on it
                 int secs = Mathf.RoundToInt(Time.realtimeSinceStartup - s_levelStart);
-                File.AppendAllText(file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss},{level},{(r.Name ?? "").Replace(',', ' ')},{fp},{result},{movesUsed},{budget},{continues},{secs},{WinStreak.Count}\n");
+                File.AppendAllText(file, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss},{level},{(r.Name ?? "").Replace(',', ' ')},{fp},{result},{movesUsed},{budget},{continues},{secs},{WinStreak.Count},{(NoStreakBonus ? "off" : "on")}\n");
                 WDLog.Log($"[Ledger] {result}: level {level} '{r.Name}' {movesUsed}/{budget} moves, {continues} continue(s), {secs}s");
             }
             catch (Exception ex) { Debug.LogWarning($"[Ledger] could not write: {ex.Message}"); }

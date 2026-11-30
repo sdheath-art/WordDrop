@@ -3814,7 +3814,7 @@ namespace WordDrop
             if (!s_wallTried)
             {
                 s_wallTried = true; var t = Resources.Load<Texture2D>("Blockers/wall_atlas");
-                if (t != null) { s_wallQ = new Sprite[4, 5]; int q = t.height / 4; for (int r = 0; r < 4; r++) for (int s = 0; s < 5; s++) s_wallQ[r, s] = Sprite.Create(t, new Rect(s * q, (3 - r) * q, q, q), new Vector2(0.5f, 0.5f), q); }
+                if (t != null) { s_wallQ = new Sprite[4, 5]; int q = t.height / 4; for (int r = 0; r < 4; r++) for (int s = 0; s < 5; s++) s_wallQ[r, s] = Sprite.Create(t, new Rect(s * q + 1, (3 - r) * q + 1, q - 2, q - 2), new Vector2(0.5f, 0.5f), q); }
             }
             if (s_wallQ == null) return;
             if (_wallSR == null) { _wallSR = new SpriteRenderer[4]; for (int i = 0; i < 4; i++) { var go = new GameObject("WallQ" + i); go.transform.SetParent(transform, false); go.tag = "Untagged"; _wallSR[i] = go.AddComponent<SpriteRenderer>(); } }
@@ -3828,7 +3828,11 @@ namespace WordDrop
                 int state = !vert[i] && !horz[i] ? 0 : vert[i] && !horz[i] ? 1 : !vert[i] && horz[i] ? 2 : diag[i] ? 4 : 3;
                 var sr = _wallSR[i]; sr.sprite = s_wallQ[i, state]; sr.gameObject.SetActive(true); sr.sortingOrder = order;
                 if (_spriteRenderer != null) sr.sortingLayerID = _spriteRenderer.sortingLayerID;
-                sr.transform.localScale = new Vector3(sc * 1.004f, sc * 1.004f, 1f);   // a hair of overlap so no seam shows between quarters
+                // 11-30 (Spencer's crop: thin teal lines across the wall at every quarter join): the four quarters met edge to edge with a
+                // 0.4% overlap, and each quarter's edge pixels were blended with the NEXT picture in the atlas, so the floor showed
+                // through as hairlines. Each quarter is now cut 1 px inside its atlas square (no bleed) and drawn ~1.5% over size.
+                const float WALL_Q_SCALE = 1.048f;   // 64/62 for the 1 px inset, times 1.015 overlap
+                sr.transform.localScale = new Vector3(sc * WALL_Q_SCALE, sc * WALL_Q_SCALE, 1f);
                 sr.transform.localPosition = new Vector3((i % 2 == 0 ? -off : off), (i < 2 ? off : -off), -0.01f);
             }
         }
@@ -3874,6 +3878,20 @@ namespace WordDrop
         }
         public int CrateHP { get; private set; }
         /// <summary>Set crate layers left and repaint (only while drawn as a crate). Damage FX: HandManager.HitCrateTiles.</summary>
+        // 11-30 IMPACT FLASH (Spencer: "when the stones get hit they dont show any impact at all before cracking"): a hit that does not
+        // break the piece now reads as a hit - a white flash of the piece's own shape that swells and fades, on top of the knock.
+        private static Material s_flashMat;
+        public void PlayImpactFlash(float strength = 0.75f)
+        {
+            if (_spriteRenderer == null || _spriteRenderer.sprite == null) return;
+            if (s_flashMat == null) { var sh = Shader.Find("WordDrop/AdditiveSprite") ?? Shader.Find("Sprites/Default"); s_flashMat = new Material(sh); }
+            var go = new GameObject("ImpactFlash"); go.transform.SetParent(_spriteRenderer.transform, false);
+            var sr = go.AddComponent<SpriteRenderer>(); sr.sprite = _spriteRenderer.sprite; sr.sharedMaterial = s_flashMat;
+            sr.sortingLayerID = _spriteRenderer.sortingLayerID; sr.sortingOrder = _spriteRenderer.sortingOrder + 2; sr.color = new Color(1f, 1f, 1f, strength);
+            go.transform.localScale = Vector3.one;
+            go.transform.DOScale(1.10f, 0.20f).SetEase(Ease.OutQuad).SetUpdate(true);
+            sr.DOFade(0f, 0.22f).SetEase(Ease.OutQuad).SetUpdate(true).OnComplete(() => { if (go != null) Destroy(go); });
+        }
         public void SetCrateHP(int hp)
         {
             if (CrateHP == hp) return;

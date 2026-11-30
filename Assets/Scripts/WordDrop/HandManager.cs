@@ -2426,7 +2426,10 @@ namespace WordDrop
                         for (int y = 0; y < RulesEngine.ROWS; y++)
                         {
                             var d = rules.GetCell(x, y);
-                            if (d != null && !d.IsFrozen && !d.IsDropTarget && !d.IsAnchored && d.SpecialKind == RulesEngine.SPECIAL_NONE)
+                            // 11-30 (Spencer's bonus screenshot on Bookcase: shelves with pieces missing): the bonus rockets were
+                            // being planted on ANY square, pieces included - a rocket planted on an unbreakable wall replaced it and
+                            // took it out when it fired. Letters only.
+                            if (d != null && !d.IsStone && d.ShelfPart == 0 && !d.IsFrozen && !d.IsDropTarget && !d.IsAnchored && d.SpecialKind == RulesEngine.SPECIAL_NONE)
                                 free.Add(new Vector2Int(x, y));
                         }
                 if (free.Count == 0) break;
@@ -4467,7 +4470,9 @@ case RulesEngine.ResolutionPhase.Complete:
                     if (t == null) return;
                     if (!RulesEngine.IsBookTray(t.CrateKind)) WordDropFX.Instance?.PlayCrateDebris(t.transform.position, t.CrateKind);   // 11-27: a tray that stays only gives up a book
                     WordDropFX.Instance?.PlayPlankOff(t, before);   // 11-03: the plank that came off tumbles away
-                    if (!t.IsAnimating) t.transform.DOPunchScale(Vector3.one * 0.12f, 0.22f, 6, 0.6f);   // knock (skipped mid-move so it can't fight a fall tween)
+                    bool stone = t.CrateKind == 2;
+                    if (!t.IsAnimating) t.transform.DOPunchScale(Vector3.one * (stone ? 0.20f : 0.12f), stone ? 0.28f : 0.22f, 7, 0.6f);   // knock (skipped mid-move so it can't fight a fall tween); 11-30 stone hits harder
+                    t.PlayImpactFlash(stone ? 0.85f : 0.55f);   // 11-30: every layer lost flashes
                     t.SetCrateHP(after);
                     GameAudio.Instance?.PlayCrateKnock();   // 11-07 sound pass: a layer coming off was silent
                 }
