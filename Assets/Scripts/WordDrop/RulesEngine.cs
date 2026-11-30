@@ -1226,9 +1226,53 @@ namespace WordDrop
                 if (mb != best) { picked.Add(mb); rowN[mb.y]++; colN[mb.x]++; }
             }
         }
+        // ── PUZZLE LEVELS (11-30, Spencer: walls alone are no puzzle - "it really doesnt matter" where letters are unless a part of the
+        // board cannot make words; the constraint has to be WHICH letters are where). Two authoring tools, both null/empty = off:
+        //  FixedLetters: a mask like the board shapes (top row first, rows split by '/'): '.' = a normal random letter, 'A'-'Z' = this
+        //    exact letter, 'a'-'z' = this letter FROZEN (ice). Fixed squares are never re-drawn, planted on or given a power-up.
+        //  NoRefillCols: columns that never get new letters from the top (-1 in the set = the whole board).
+        public static string FixedLetters;
+        public static bool PuzzleEarnedOnly;   // 11-30: this level never turns a power-up into a flying tome as a rescue - rockets and bombs have to be aimed
+        public static bool PuzzleNoPowerUps;   // this puzzle level makes no power-ups at all
+        public static readonly HashSet<int> NoRefillCols = new HashSet<int>();
+        /// <summary>Columns that refill with dead consonants only (no Y, no S/H/M/P/R/T: PSST, HMMM, BRRR, PFFT...). Letters in a
+        /// no-refill or dead column are the puzzle's own: no blast takes them.</summary>
+        public static readonly HashSet<int> DeadRefillCols = new HashSet<int>();
+        private const string DEAD_LETTERS = "CDGJKLNQVWX";
+        public static bool IsPuzzleCol(int x) => NoRefillCols.Contains(x) || DeadRefillCols.Contains(x);
+        public static bool HasFixedLetters => !string.IsNullOrEmpty(FixedLetters);
+        /// <summary>Write the level's fixed letters into the board (ice not yet - SpawnFrozenTiles does that). Adds them to keep.</summary>
+        public int ApplyFixedLetters(HashSet<Vector2Int> keep)
+        {
+            if (!HasFixedLetters) return 0;
+            var rowsM = FixedLetters.Split('/'); int n = 0;
+            for (int ri = 0; ri < rowsM.Length && ri < ROWS; ri++)
+                for (int x = 0; x < rowsM[ri].Length && x < COLS; x++)
+                {
+                    char ch = rowsM[ri][x]; int y = ROWS - 1 - ri;
+                    if (!char.IsLetter(ch) || IsVoid(x, y)) continue;
+                    _board[x, y] = new RulesCellData { Letter = char.ToUpperInvariant(ch), Col = x, Row = y, PlayerIndex = -1 };
+                    keep?.Add(new Vector2Int(x, y)); n++;
+                }
+            return n;
+        }
+        private int FreezeFixedLetters()
+        {
+            var rowsM = FixedLetters.Split('/'); int n = 0;
+            for (int ri = 0; ri < rowsM.Length && ri < ROWS; ri++)
+                for (int x = 0; x < rowsM[ri].Length && x < COLS; x++)
+                {
+                    char ch = rowsM[ri][x]; int y = ROWS - 1 - ri;
+                    if (ch < 'a' || ch > 'z' || IsVoid(x, y) || _board[x, y] == null) continue;
+                    _board[x, y].Letter = char.ToUpperInvariant(ch); _board[x, y].IsFrozen = true; n++;
+                }
+            return n;
+        }
+
         public int SpawnFrozenTiles(int count)
         {
             if (count <= 0) return 0;
+            if (HasFixedLetters) { ApplyFixedLetters(null); return FreezeFixedLetters(); }   // 11-30 puzzle levels: the ice is authored, never random
 
             // Gather eligible cells: occupied, real common letter, not a stone/anchor/drop-target/
             // vault/special/wild/gold, and not already frozen. Avoid the very top row (a rise could
@@ -2529,6 +2573,17 @@ namespace WordDrop
             ["cross"]     = "..###../..###../#######/#######/#######/#######/#######/..###../..###..",
             ["staircase"] = "###..../####.../#####../######./#######/#######/#######/#######/#######",
             ["bite"]      = "#######/#######/#######/#####../#####../#######/#######/#######/#######",
+            // 11-30 LOOK REWORK (Spencer: all ten proposed boards "look better" than 27-31; the test = screenshots of several levels must
+            // show variety, not one puzzle repeated). Each level gets its own outline. "towers" is two separate 3-wide boards: narrow
+            // lanes work in swipe mode when every letter sits beside a piece (11-27 Two Halves test), so the old no-split rule is lifted.
+            ["towers"]    = "###.###/###.###/###.###/###.###/###.###/###.###/###.###/###.###/###.###",
+            ["bridge"]    = "###.###/###.###/#######/###.###/###.###/###.###/###.###/###.###/###.###",   // 11-30 Spencer picked mock B: one row joins the two towers, two rows above the eggs
+            ["keycol"]    = "#...###/#...###/#...###/#...###/#...###/#...###/#...###/#...###/#######",   // 11-30 puzzle: a 1-wide column joined to the board only by a 3-square bridge
+            ["keycol2"]   = "#.#####/#.#####/#.#####/#.#####/#.#####/#.#####/#.#####/#.#####/#######",   // 11-30 puzzle: short key column beside a 5-wide board, ice bridge on the bottom row
+            ["tee"]       = "#######/#######/#######/.#####./.#####./.#####./.#####./.#####./.#####.",
+            ["keyhole"]   = "..###../.#####./#######/#######/#######/.#####./..###../..###../..###..",
+            ["castle"]    = "#.#.#.#/#######/#######/#######/#######/#######/#######/#######/#######",
+            ["glass"]     = "#######/#######/.#####./..###../..###../..###../.#####./#######/#######",
         };
         /// <summary>Install the void mask for <paramref name="name"/> (null/unknown/size mismatch = rectangle). Call before the
         /// board is filled. Logs [Shape].</summary>
@@ -2945,6 +3000,9 @@ namespace WordDrop
                 {
                     var p = new Vector2Int(x, y); var d = _board[x, y];
                     if (d == null) continue;
+                    // 11-30 PUZZLE LEVELS (Spencer: "the flying tomes smash out the crates first"): a tome never goes for authored ice
+                    // or the key letter - it cannot harm them - so on those levels it goes to the crates.
+                    if (HasFixedLetters && (d.IsFrozen || (!d.IsStone && IsPuzzleCol(x)))) continue;
                     // 11-25 (Spencer: the tome "flew to the middle of the screen" instead of the last owl): an owl touching the tome sits
                     // inside the tome's own blast, and everything in the blast was skipped BEFORE this check - so the owl was never
                     // seen and the tome went to a random letter. A blast does not remove an owl, so it is always looked at.
@@ -4697,7 +4755,11 @@ namespace WordDrop
         public static bool SLIDE_PAST_SEALED = true;     // 11-17: a shaft with a sealed top cell still fills from the side lower down (false = the 11-04 rule)
         public static bool SLIDE_ONE_PER_SHAFT = true;   // 11-04: one slide per shaft per wave (stream), not the whole shaft at once
         /// <summary>A cell that never falls: anchored pieces, and (FIXED_CRATES, full board) crates. Ducks fall.</summary>
-        public static bool IsFixedCell(RulesCellData d) => d != null && (d.IsAnchored || (FIXED_CRATES && SurvivalManager.FullBoardActive && d.IsStone && !d.IsDropTarget));
+        // 11-30 (Spencer: "eggs unlike crates should not remain stationary and they should drop the same as letter tiles"): eggs
+        // (CrateKind 1) fall and slide like letters; every other piece kind stays put. false = eggs fixed again.
+        public static bool EGGS_FALL = true;
+        public const int KIND_EGG = 1;
+        public static bool IsFixedCell(RulesCellData d) => d != null && (d.IsAnchored || (FIXED_CRATES && SurvivalManager.FullBoardActive && d.IsStone && !d.IsDropTarget && !(EGGS_FALL && d.CrateKind == KIND_EGG)));
 
         public class FallMove { public Vector2Int from, to; public List<Vector2Int> path; public List<int> phase; }   // phase[i] = the wave of the step INTO path[i+1]
         /// <summary>Spawn rows the fall plan stacks above the board when the refill rides the fall (full board).</summary>
@@ -4838,10 +4900,12 @@ namespace WordDrop
         {
             SnapshotForRain(out var g, out var mv);
             var cells = new List<Vector2Int>();
-            if (only != null) { foreach (var p in only) if (InBounds(p.x, p.y) && _board[p.x, p.y] == null) cells.Add(p); }
+            if (NoRefillCols.Contains(-1)) return 0;   // 11-30 puzzle: a board that never refills
+            if (only != null) { foreach (var p in only) if (InBounds(p.x, p.y) && _board[p.x, p.y] == null && !NoRefillCols.Contains(p.x)) cells.Add(p); }
             else
             for (int c = 0; c < COLS; c++)
             {
+                if (NoRefillCols.Contains(c)) continue;   // 11-30 puzzle: this column gets nothing new
                 int top = 0;
                 for (int r = ROWS - 1; r >= 0; r--) if (g[c, r] != '\0') { top = r + 1; break; }
                 for (int r = top; r < ROWS; r++) if (!IsVoid(c, r)) cells.Add(new Vector2Int(c, r));   // shaped board: never into a void
@@ -4885,6 +4949,10 @@ namespace WordDrop
                 }
             }
             catch (System.Exception ex) { Debug.LogError($"[FullBoard] smart seeding failed: {ex.Message}"); }
+            // 11-30 PUZZLE LEVELS: a DEAD column refills, but only with consonants that spell nothing (Spencer: the empty space above
+            // the key column "should fill with letters as you break crates").
+            if (DeadRefillCols.Count > 0)
+                foreach (var p in cells) if (DeadRefillCols.Contains(p.x)) { char L = DEAD_LETTERS[SurvivalRng.Range(0, DEAD_LETTERS.Length)]; letters[p] = L; g[p.x, p.y] = L; gold.Remove(p); }
 
             // GEMS keep flowing while the gem goal still needs them: top the board back up to GEM_MIN_ON_BOARD (or what's left).
             var gemCells = new HashSet<Vector2Int>();
@@ -6207,6 +6275,7 @@ namespace WordDrop
         {
             word = null;
             if (!SurvivalManager.FullBoardActive) return null;
+            if (HasFixedLetters) return null;   // 11-30 puzzle levels: never plant over authored letters
             IsCommonWord("A");
             var pool = new List<string>();
             foreach (var w in s_commonWords) if (w.Length == 4 && w.IndexOfAny(new[] { 'Q', 'X', 'Z', 'J' }) < 0 && WordDictionary.IsValidWord(w)) pool.Add(w);
@@ -8611,7 +8680,7 @@ namespace WordDrop
                 // ENDGAME AIRPLANE (2026-10-23, Spencer OK'd "lets try it"): with <= ENDGAME_PIECES goal pieces left, an earned
                 // rocket or bomb becomes an AIRPLANE — it flies to a remaining piece by itself (RM's propeller is its endgame tool).
                 // Discos stay discos. Replaces the visible re-letter rescue.
-                if (ENDGAME_AIRPLANE && LevelRules.RescueThisLevel && SurvivalManager.FullBoardActive && specialKind != SPECIAL_NONE && specialKind != SPECIAL_DISCO && specialKind != SPECIAL_AIRPLANE
+                if (ENDGAME_AIRPLANE && !PuzzleEarnedOnly && LevelRules.RescueThisLevel && SurvivalManager.FullBoardActive && specialKind != SPECIAL_NONE && specialKind != SPECIAL_DISCO && specialKind != SPECIAL_AIRPLANE
                     && !HandManager.BonusBlastRunning && GoalPiecesLeft() is int gl && gl > 0 && (gl <= ENDGAME_PIECES || goalDeadSwap))
                 {
                     if (!Simulating) WDLog.Log($"[Special] {(goalDeadSwap ? "goal stranded" : "endgame")} ({gl} goal piece(s) left): {SpecialName(specialKind)} from '{pw.Word}' becomes an AIRPLANE");
@@ -8631,6 +8700,9 @@ namespace WordDrop
                     if (!Simulating) WDLog.Log($"[Special] {(onlySpecialFor == int.MinValue + 1 ? "explosion set off a power-up" : "one per explosion")}: '{pw.Word}' would have made {SpecialName(specialKind)} - skipped");
                     specialKind = SPECIAL_NONE; specialAt = new Vector2Int(-1, -1);
                 }
+                // 11-30 PUZZLE LEVELS: no power-ups are born (first Key Letter run: an airplane from the side board melted one of the
+                // three ice letters and a bomb took a letter out of the column - the puzzle was bypassed and could be made unsolvable).
+                if (HasFixedLetters && PuzzleNoPowerUps) { specialKind = SPECIAL_NONE; specialAt = new Vector2Int(-1, -1); }
 
                 for (int c = 0; c < pw.Cells.Count; c++)
                 {
@@ -8668,6 +8740,13 @@ namespace WordDrop
                         // through here, so this path was blowing up chickens on big explosions. 2026-07-23.
                         if (_board[cell.x, cell.y].IsDropTarget) continue;
                         // ICE: a frozen tile in the detonating word thaws + survives (never destroyed).
+                        // 11-30 PUZZLE LEVELS: authored ice is ALL OR NOTHING - it melts only when one word runs through every frozen
+                        // letter (first Key Letter runs: 'BUZZ' read backwards from the side board melted two of the three).
+                        if (HasFixedLetters && _board[cell.x, cell.y].IsFrozen)
+                        {
+                            int inWord = 0; foreach (var wc in pw.Cells) if (InBounds(wc.x, wc.y) && _board[wc.x, wc.y] != null && _board[wc.x, wc.y].IsFrozen) inWord++;
+                            if (inWord < CountFrozenCells()) continue;
+                        }
                         if (TryThawCell(cell, thawedCells)) continue;
 
                         // Check for refill tiles before destroying
@@ -8877,6 +8956,9 @@ namespace WordDrop
                             if (!InBounds(p.x, p.y) || exploded.Contains(p) || specialSurvivors.Contains(p)) continue;
                             var d = _board[p.x, p.y];
                             if (d == null || d.IsDropTarget || (d.IsAnchored && !SurvivalManager.FullBoardActive)) continue;
+                            // 11-30 PUZZLE LEVELS: a blast never takes authored ice (only the whole word melts it) or a letter in a
+                            // no-refill column (the key letter - losing it would make the level unsolvable). Crates there do break.
+                            if (HasFixedLetters && (d.IsFrozen || (!d.IsStone && IsPuzzleCol(p.x)))) continue;
                             if (d.ShelfPart > 0) { ShelfHit(p, d); continue; }   // BOOKSHELF: a blast knocks one book (the shelf clears itself on the last)
                             if (d.TreasureHits > 0) { if (!TreasureHit(p, d)) continue; _stepTotalScore += ICE_BOUNTY; }   // treasure: one band per hit, opens on the last
                             else if (d.IsStone && SurvivalManager.FullBoardActive) { if (!CrateHit(p, d)) continue; CratesBroken++; _stepTotalScore += ICE_BOUNTY; }   // full board: specials smash crates (Royal Match boxes); 11-03 multi-hit: one layer per blast

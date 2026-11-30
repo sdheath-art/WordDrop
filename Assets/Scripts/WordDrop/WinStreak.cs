@@ -20,7 +20,9 @@ namespace WordDrop
         public static bool DROP_IN = true;
         /// <summary>First level where the streak places start specials (teaching levels never do).</summary>
         public static int FROM_LEVEL = 15;   // 10-30: was 10 (L10-14 still teach ice + mixed goals)
-        public static int ROCKET_AT = 2, BOMB_AT = 4, AIRPLANE_AT = 6;
+        // 11-30 (Spencer: "it feels like too much at times, like it makes things too easy"): was 2 / 4 / 6. Now a rocket at 3 wins,
+        // a bomb at 6, and NO airplane step (999 = never) - at most two extras on top of the level's own dynamite.
+        public static int ROCKET_AT = 3, BOMB_AT = 6, AIRPLANE_AT = 999;
         private const string PREF = "win_streak";
         public static int Count => PlayerPrefs.GetInt(PREF, 0);
         private static bool s_pendingLoss;

@@ -85,6 +85,7 @@ namespace WordDrop
         private Button _currentNodeButton; // the current level's node — tap to (re)open the play modal on a bare map
         private Image _bgTopImg;      // recolored per world
         private bool    _hasMapArt;   // true once the painted map is in — suppresses the per-world tint
+        public static bool HOME_ISLAND = true;
         private Vector2 _mapArtSize;  // the cover-fitted size of the map art, in canvas units
         private Image _bgBottomImg;   // recolored per world
         private Image _avatarFill;    // recolored per world
@@ -1441,7 +1442,8 @@ namespace WordDrop
         // Measured off Royal Kingdom's main screen for the art button: the frame spans 44.8% of the width, centred
         // 80.6% of the way down (= 0.306 below centre). The old button's own measured numbers stay for the old button.
         private float PlayWFrac  => _artBtn != null ? 0.448f : PLAY_W_FRAC;
-        private float PlayYFrac  => _artBtn != null ? 0.259f : PLAY_Y_FRAC;   // 2026-10-27 Spencer: raised again +50px of 2556 (0.306 -> 0.279 -> 0.259) - room above the nav dome now that the nav sits above the home indicator
+        public static float PLAY_Y_ISLAND = 0.295f;   // 11-30 Spencer on the island home screen: "lower the play button a bit" (hall = 0.259) - clear of the island's lower bridge
+        private float PlayYFrac  => _artBtn != null ? (HOME_ISLAND ? PLAY_Y_ISLAND : 0.259f) : PLAY_Y_FRAC;   // 2026-10-27 Spencer: raised again +50px of 2556 (0.306 -> 0.279 -> 0.259) - room above the nav dome now that the nav sits above the home indicator
         private float PlayAspect => _artBtn != null ? _artBtn.FrameAspect : PLAY_ASPECT;
 
         private Vector2 PlayButtonSize()
@@ -1958,7 +1960,10 @@ namespace WordDrop
             // The top wash is switched off and the recolour in ApplyWorldTheme is skipped
             // (see _hasMapArt) — those exist to tint a flat background per world, and they
             // would tint the painting instead.
-            var mapArt = Resources.Load<Sprite>("UI/levelmap@2x");
+            // 11-30 HOME = THE AREA'S ISLAND (Spencer: "i think it should replace the hall as the home screen" - the scholar travels from
+            // island to island; first area = the library island). HOME_ISLAND = false brings the library hall back.
+            var mapArt = Resources.Load<Sprite>(HOME_ISLAND ? "UI/home_island_library" : "UI/levelmap@2x");
+            if (mapArt == null) mapArt = Resources.Load<Sprite>("UI/levelmap@2x");
             if (mapArt != null && _bgBottomImg != null)
             {
                 _hasMapArt = true;

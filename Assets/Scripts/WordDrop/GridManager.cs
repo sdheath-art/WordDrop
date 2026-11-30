@@ -2659,7 +2659,7 @@ namespace WordDrop
             for (int c = 0; c < COLS; c++) for (int r = 0; r < ROWS; r++) { var t = _tiles[c, r]; if (t != null && t.IsFalling) return true; }
             return false;
         }
-        public static bool IsFixedTile(Tile t) => t != null && (t.IsAnchored || (RulesEngine.FIXED_CRATES && SurvivalManager.FullBoardActive && t.IsStone && !t.IsDropTargetVisual));
+        public static bool IsFixedTile(Tile t) => t != null && (t.IsAnchored || (RulesEngine.FIXED_CRATES && SurvivalManager.FullBoardActive && t.IsStone && !t.IsDropTargetVisual && !(RulesEngine.EGGS_FALL && t.CrateKind == RulesEngine.KIND_EGG)));
 
         // ── LATE HOLE (11-24, Spencer: the flying tome "holding the letters from falling until the animation is done" -> "i want it
         // to be like royal match"). The rules clear the tome's target in the same step as the word, and the picture used to freeze

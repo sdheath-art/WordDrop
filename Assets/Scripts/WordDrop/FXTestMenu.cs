@@ -319,6 +319,14 @@ namespace WordDrop
 
             // 11-27 TREASURE CHEST (Spencer: "put the opening of a treasure chest in the fx test menu"): plays the whole chest event over
             // whatever is on screen. The second / third buttons force a rare / epic card so those bursts can be seen.
+            // 11-30 PUZZLE WORKBENCH (Spencer: "generate one level at a time, i can playtest it and tell you what to tweek"): each button
+            // puts ONE puzzle level on as level 37 and jumps to it. Order and difficulty get sorted later.
+            if (GUI.Button(new Rect(0, innerY, PANEL_W - 20, BTN_H), "PUZZLE 1: Key Letter", _btnStyle))
+            {
+                _open = false; LevelRules.InstallPuzzle(1); LevelRules.ForceFreshBoardOnNextApply();
+                SurvivalManager.Instance?.DebugJumpToStage(37 + LevelMapPanel.TUTORIAL_LEVELS);
+            }
+            innerY += BTN_H + GAP;
             if (GUI.Button(new Rect(0, innerY, PANEL_W - 20, BTN_H), "TREASURE CHEST: open one", _btnStyle)) { _open = false; ChestRewardModal.DebugOpen(-1); }
             innerY += BTN_H + GAP;
             if (GUI.Button(new Rect(0, innerY, PANEL_W - 20, BTN_H), "Chest: put a CHEST LEVEL on (level 27)", _btnStyle))

@@ -108,6 +108,7 @@ namespace WordDrop
         {
             var rules = RulesEngine.Instance; var grid = GridManager.Instance; var fx = WordDropFX.Instance;
             if (rules == null || grid == null) { s_pending.Clear(); s_streak.Clear(); yield break; }
+            if (RulesEngine.HasFixedLetters) { s_pending.Clear(); s_streak.Clear(); yield break; }   // 11-30 puzzle levels: nothing drops in (streak or chosen boosters)
             var hand = HandManager.Instance; var mc = MatchController.Instance;
             mc?.BeginProcessing(); if (hand != null) hand.IsInteractable = false;
             var placed = new List<Vector2Int>();

@@ -59,6 +59,11 @@ namespace WordDrop
         public string Spots;         // 11-26: exact bottom-left squares for this level's shelves / safes ("x,y;x,y", shelves first); null = on the floor
         public string CrateSkin;     // 11-24: "vase" = this level's crates are drawn as vases (Tile.CrateSkin); null = wooden crates. 11-27: "navy" = this level's BOOK TRAYS use the navy case (plum otherwise)
         public string CrateHits;     // 11-03 multi-hit crates: starting layers picked per crate from this list ("1,2,3"); null = all single-hit
+        public string Letters;        // 11-30 puzzle levels: fixed letters mask (RulesEngine.FixedLetters: '.' random, A-Z fixed, a-z fixed + frozen); null = none
+        public bool   EarnedOnly;     // 11-30 puzzle levels: no rescue tomes - a power-up stays what the word earned
+        public bool   NoPowerUps;     // 11-30 puzzle levels: no power-ups are born on this level
+        public string DeadRefill;     // 11-30 puzzle levels: columns that refill with dead consonants only, e.g. "0"
+        public string NoRefill;       // 11-30 puzzle levels: columns that never refill, e.g. "0" or "0,6"; "all" = the board never refills
         public string Shape;          // board shape (RulesEngine.SHAPES name: octagon, funnel, notches, split, sidenotch, hole, legs); null = rectangle (2026-10-28)
         public int    Grass, GrassSeeds; public string GrassLayout;   // squares of grass to MOW + their starting pattern (GrassSeeds unused since the flip) — 2026-10-23   // designed starting arrangement (RulesEngine.LayoutCells) — 2026-10-23 "bland and repetitive"
         public static bool HasGrassGoal { get { foreach (var g in Goals) if (g.Type == GoalType.Grass) return true; return false; } }
@@ -212,14 +217,15 @@ namespace WordDrop
             sim.SnapshotForRain(out var after, out var _);
             var keep = new System.Collections.Generic.HashSet<Vector2Int>();
             for (int x = 0; x < RulesEngine.COLS; x++) for (int y = 0; y < RulesEngine.ROWS; y++) if (before[x, y] != after[x, y]) keep.Add(new Vector2Int(x, y));
+            RulesEngine.FixedLetters = r.Letters; sim.ApplyFixedLetters(keep);
             sim.SeedShortWords(RulesEngine.FULL_START_SHORT_WORDS, keep);
-            RulesEngine.CrateLayout = r.CrateLayout; RulesEngine.IceLayout = r.IceLayout;
+            RulesEngine.CrateLayout = r.CrateLayout; RulesEngine.IceLayout = r.IceLayout; SetPuzzleRules(r);
             RulesEngine.SafeIsPig = r.SafeSkin == "pig"; RulesEngine.ShelfStyleNext = r.ShelfStyle; RulesEngine.ShelfSpotsNext = r.Spots; RulesEngine.SafeHitsNow = r.SafeHits > 0 ? r.SafeHits : RulesEngine.SAFE_HITS; int safes = 0; int books = (r.ShelfBooks > 0 || r.Safes > 0) ? sim.PlaceShelves(r.ShelfBooks, keep, r.Safes, out safes) : 0;   // BOOKSHELF first: crates must not land on its cells (mirrors Apply)
             int crates = r.Crates > 0 ? sim.PlaceCrates(Mathf.RoundToInt(r.Crates * FULL_CRATE_MULT), keep) : 0;
             if (crates > 0) sim.AssignCrateHits(r.CrateHits);   // 11-03 multi-hit crates (mirrors Apply)
             if (r.Grass > 0 && RulesEngine.GRASS_ON) { int gp = sim.PlaceGrass(r.Grass, r.GrassLayout); Goals.Add(new LevelGoal { Type = GoalType.Grass, Target = gp }); }
             else sim.ClearGrass();
-            sim.PlaceStartTnt(r.StartTnt > 0 ? r.StartTnt : StartTntFor(stage), keep);
+            sim.PlaceStartTnt(r.StartTnt != 0 ? Mathf.Max(0, r.StartTnt) : StartTntFor(stage), keep);
             if (!r.Bonus) sim.PlaceTreasures(stage, keep);   // TREASURE (bonus loot) - mirrors Apply
             int simGems = r.Gems > 0 ? sim.PlaceGems((RulesEngine.GEMS_FIXED ? r.Gems : Mathf.Min(r.Gems, RulesEngine.GEM_MIN_ON_BOARD + 2)), keep) : 0;
             // 11-17: mirrors Apply - a fixed-gem goal can never ask for more than were placed (the 7x9 survey: 0% on every 6+ gem level)
@@ -582,16 +588,19 @@ namespace WordDrop
             // 11-26 LEVELS 27-40 (Spencer approved the one-line concepts + new board shapes: "sure"). One idea per level; table moves
             // are placeholders - swipe mode reads CLAIM_MOVES (set from the remote bot). Hard = 29 / 34 / 39 (rescue off there).
             // PASS 2 (bot 10:35-11:38 x60, pass 1: all winnable; 28 / 30 / 34 / 37 ran 37-52 moves, 32 + 38 stalled ~20 turns on the last pieces, owl levels had no owl-helping move on 50-67% of turns): goals cut, owls start 3 rows down on 30 / 35 / 38, Strongroom off the hourglass (-> bite), Thin Ice takes the hourglass, The Clearing back to a plain board.
-            /* 27 */ Make("Under the Boxes", grass:14, grassLayout:"wall", crates:5, crateLayout:"wall", crateHits:"1", moves:36),   // crates sit ON the lawn's bottom row: break the crate, then mow under it
-            /* 28 */ Make("Two Gardens",     grass:10, grassLayout:"columns", crates:4, crateLayout:"pillars", crateHits:"1,2", moves:38),   // a lawn down each side, tough crate pillars guarding the way in
-            /* 29 */ Make("The Hedge",       grass:10, grassLayout:"columns", moves:30, shape:"cross"),   // HARD: grass only in the two stub edge columns of the cross - aim rockets / tomes
-            /* 30 */ Make("Owl Meadow",      ducks:2, grass:7, grassLayout:"wall", moves:36),   // owls over a lawn: the mowing is what brings them down
-            /* 31 */ Make("Book Garden",     shelfBooks:6, grass:10, grassLayout:"band", moves:40),   // a shelf on the floor, a band of lawn across the middle
-            /* 32 */ Make("Strongroom",      safes:2, spots:"1,0;5,2", moves:44, shape:"bite", safeHits:4),   // 11-26 Spencer: the right safe sits up in the corner under the bite's notch (letters under it), the left one on the floor
-            /* 33 */ Make("Thin Ice",        ice:10, iceLayout:"checker", gems:6, moves:36, shape:"hourglass"),   // checkerboard ice + gems on the funnel
-            /* 34 */ Make("Sealed Row",      gems:5, crates:7, crateLayout:"lid", crateHits:"2", moves:40, shape:"staircase"),   // HARD: gems under a tough lid on the staircase; the TNT placement decides it
-            /* 35 */ Make("Roost Towers",    ducks:3, crates:6, crateLayout:"towers", crateHits:"1", moves:38),   // a crate tower between each owl and its nest
-            /* 36 */ Make("The Clearing",    grass:28, grassLayout:"wall", moves:46),   // the feel-good level: a huge lawn, generous moves, rockets mow rows
+            // 11-30 LOOK REWORK: rows 27-36 replaced (the 11-26 versions are in git 6993bb9). Rules: own outline per level, one or two kinds
+            // of piece in bold masses, a focal point, a small letter area, 2 start TNT. Free-form '@' masks: e egg, # crate, s stone,
+            // r/g/y book trays, W wall, i ink pot, G chest (one per level at most). Move budgets below are PLACEHOLDERS until the bots run.
+            /* 27 */ Make("Egg Nest",    crates:38, crateLayout:"@......./eee.eee/ee...ee/e.....e/e.....e/ee...ee/eee.eee/eeeeeee/eeeeeee", moves:36, startTnt:2),   // a diamond of letters inside a field of eggs
+            /* 28 */ Make("Two Towers",  crates:24, crateLayout:"@......./......./......./......./......./eee.eee/eee.eee/eee.eee/eee.eee", moves:36, shape:"bridge", startTnt:2),   // two separate boards, letters over eggs
+            /* 29 */ Make("The Dig",     crates:30, crateLayout:"@......./......./......./.#####./.#####./.#####./.#####./.#####./.##G##.", moves:36, shape:"tee", startTnt:3),   // HARD: letters across the top, a shaft of crates, the chest at the bottom
+            /* 30 */ Make("Landslide",   crates:21, crateLayout:"@......./......./......./e....../ee...../#ee..../##ee.../###ee../####ee.", moves:34, shape:"staircase", startTnt:2),   // a diagonal slide of eggs over crates
+            /* 31 */ Make("Keyhole",     crates:11, crateLayout:"@......./......./..sss../.ssGss./..sss../......./......./......./.......", moves:30, shape:"keyhole", startTnt:2),   // first stone: a ring round the chest
+            /* 32 */ Make("Stone Belt",  crates:7,  crateLayout:"@......./......./......./......./sssssss/......./......./......./.......", moves:26, shape:"cross", startTnt:2),   // a belt of stone cuts the cross in two
+            /* 33 */ Make("Bookcase",    crates:20, crateLayout:"@......./r.g.y.r/WWW.WWW/......./y.r.g.y/WWW.WWW/......./......./.......", moves:36, startTnt:2),   // book trays on wall shelves (8 trays = 24 books)
+            /* 34 */ Make("Twin Safes",  safes:2, spots:"1,4;4,4", safeHits:4, crates:8, crateLayout:"@......./......./......./......./......./.##.##./.##.##./......./.......", moves:36, shape:"octagon", startTnt:2),   // HARD: two safes, crates under each
+            /* 35 */ Make("The Keep",    crates:17, crateLayout:"@......./......./......./.sssss./.s...s./.s.G.s./.s...s./.sssss./.......", moves:36, shape:"castle", startTnt:2),   // a stone keep round the chest, battlements on top
+            /* 36 */ Make("Ink Glass",   crates:28, crateLayout:"@......./.eeeee./.eeiee./..eee../......./..eee../.eeiee./.eeeee./.......", moves:36, shape:"glass", startTnt:2),   // first ink pots: one in each bulb of the hourglass
             /* 37 */ Make("Bookends",        shelfBooks:8, moves:44, shape:"arch"),   // two shelves, one each side of the arch
             /* 38 */ Make("Cold Feathers",   ducks:3, ice:4, iceLayout:"spread", moves:38, shape:"funnel"),   // owls + ice on the funnel (held back since 11-24)
             /* 39 */ Make("The Keep",        safes:1, spots:"2,4", crates:12, crateLayout:"@......./......./.####../.#..#../.#..#../.####../......./......./.......", crateHits:"2", moves:44),   // HARD. 11-26 Spencer picked mock A: the safe mid-board with 12 crates all the way round it (was: safe on the floor, a crate ring round a letter, ice). Ice goal dropped: break in, crack the safe.
@@ -646,7 +655,7 @@ namespace WordDrop
             { 21, 40 }, { 23, 38 /* 11-26: 42 -> 38 with the owls starting 3 rows down (98 / 93% at 42, p90 29-38) */ },   // PROVISIONAL, 3 owls (run 09:18): casual bot p50 40 / 33, wins ~50% / ~75% here; owl levels are past the tester build's last level (20)
             // 11-26 L27-40, first counts (remote bot sweeps x60, goal-focused / scattered casual): ordinary levels aimed at ~85-92% blended,
             // hard ones (29, 34, 39) at ~65-75%. PASS 3 choices: 28 grass 10, 30 two owls, 32 four words per safe, 34 gems 5 + 7 crates.
-            { 27, 34 }, { 28, 42 }, { 29, 30 }, { 30, 42 }, { 31, 40 }, { 32, 42 }, { 33, 42 }, { 34, 40 }, { 35, 38 }, { 36, 50 }, { 37, 46 }, { 38, 44 }, { 39, 44 }, { 40, 42 },
+            { 27, 36 }, { 28, 36 }, { 29, 36 }, { 30, 34 }, { 31, 30 }, { 32, 26 }, { 33, 36 }, { 34, 36 }, { 35, 36 }, { 36, 36 },   /* 27-36: 11-30 PLACEHOLDERS for the look rework - set from the bots */ { 37, 46 }, { 38, 44 }, { 39, 44 }, { 40, 42 },
             { 22, 26 }, { 24, 33 }, { 25, 41 }, { 26, 44 },   // L26: bot 80% point after tomes learned to fly to grass (run 09:09)   // 11-26 (remote bot x60): L14 21->24 (goal-focused 90% -> 97%, scattered 77%; Spencer failed it twice at 21). Trims of 6/7/9/13/25 to the goal-focused 95% point were TRIED and undone: the scattered player fell to 65-80% there.
         };
         // OWLS under swipe-to-claim (11-25): with 5 owls the casual bot needed 62 moves on L21 (13% win at 30, 16 of 60 games not
@@ -654,8 +663,18 @@ namespace WordDrop
         // and the free falling-word pops were doing much of that. More moves alone would make a 60-move level, so the swipe mode
         // sends 3 owls (columns 1, 3, 5) instead. Only while the switch is on.
         public static readonly System.Collections.Generic.Dictionary<int, int> CLAIM_DUCKS = new System.Collections.Generic.Dictionary<int, int> { { 21, 3 }, { 23, 3 } };
+        /// <summary>11-30 puzzle levels: hand the level's letter rules to the engine (both the live build and the bot's).</summary>
+        private static void SetPuzzleRules(LevelRules r)
+        {
+            RulesEngine.FixedLetters = r.Letters; RulesEngine.PuzzleNoPowerUps = r.NoPowerUps; RulesEngine.PuzzleEarnedOnly = r.EarnedOnly; RulesEngine.NoRefillCols.Clear();
+            if (r.NoRefill == "all") RulesEngine.NoRefillCols.Add(-1);
+            else if (!string.IsNullOrEmpty(r.NoRefill)) foreach (var t in r.NoRefill.Split(',')) if (int.TryParse(t, out int c)) RulesEngine.NoRefillCols.Add(c);
+            RulesEngine.DeadRefillCols.Clear();
+            if (!string.IsNullOrEmpty(r.DeadRefill)) foreach (var t in r.DeadRefill.Split(',')) if (int.TryParse(t, out int c2)) RulesEngine.DeadRefillCols.Add(c2);
+        }
         public static int MovesForRules(int stage, LevelRules r)
         {
+            if (r.Moves > 0 && OVERRIDES.ContainsKey(stage)) return r.Moves;   // 11-30: a workbench override brings its own move count
             if (HandManager.CLAIM_MODE && !r.Bonus && CLAIM_MOVES.TryGetValue(stage, out int cm)) return cm;
             return r.Moves > 0 ? r.Moves : MovesFor(stage) + (r.MinWordLength >= 4 ? MIN4_EXTRA_MOVES : 0);
         }
@@ -689,6 +708,29 @@ namespace WordDrop
         /// can be reshaped and re-run by the bots / the visible bot with NO recompile (each compile pops Unity windows that took the
         /// mouse out of Spencer's other app). Empty in every build - nothing fills it outside the editor.</summary>
         public static readonly System.Collections.Generic.Dictionary<int, LevelRules> OVERRIDES = new System.Collections.Generic.Dictionary<int, LevelRules>();
+        // 11-30 PUZZLE WORKBENCH (Spencer: one level at a time, he playtests, order comes later). The puzzle under test REPLACES level 37
+        // (a draft row) from the moment the game loads, so it is there however level 37 is reached - the FX menu button, the level
+        // jump, or the map. His first try jumped to 37 without the button and got the old 'Bookends'. Remove before a tester build.
+        public const int WORKBENCH_LEVEL = 37;
+        public static int WorkbenchPuzzle = 1;
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void InstallWorkbench() { if (WorkbenchPuzzle > 0) InstallPuzzle(WorkbenchPuzzle); }
+        public static void InstallPuzzle(int n)
+        {
+            var row = TABLE[WORKBENCH_LEVEL - 1];
+            row.Grass = 0; row.Crates = 0; row.CrateLayout = null; row.CrateHits = null; row.Safes = 0; row.ShelfBooks = 0; row.Gems = 0; row.Ducks = 0; row.Spots = null; row.IceCount = 0; row.IceLayout = null; row.Shape = null;
+            row.Letters = null; row.NoRefill = null; row.DeadRefill = null; row.NoPowerUps = false; row.EarnedOnly = false; row.StartTnt = 0;
+            if (n == 1)
+            {   // KEY LETTER v2 (Spencer after v1: the column must not spell anything; "chip away one layer at a time maybe through rockets
+                // ... stacked crates with one letter that makes the word"). The key F stands on three crates in a column the board cannot
+                // touch. A rocket fired by a word clears its whole row, crate included, so each layer needs a rocket (a 5+ letter word)
+                // set off on that row. When F reaches the floor it sits beside the frozen U Z Z: swipe FUZZ.
+                row.Name = "Key Letter"; row.IceCount = 3; row.Shape = "keycol2"; row.Moves = 14; row.StartTnt = -1; row.DeadRefill = "0"; row.EarnedOnly = true;   // 11-30 Spencer won v4 in 7 of 22 moves ("probably too easy"): 4-letter words were turning into rescue tomes that flew to the crates
+                row.Crates = 3; row.CrateHits = "1"; row.CrateLayout = "@......./......./......./......./......./......./#....../#....../#......";
+                row.Letters = "W....../V....../X....../Q....../J....../F....../......./......./.uzz...";   // 11-30 Spencer: fill above the F with letters that cannot make a word (all consonants)
+            }
+            WorkbenchPuzzle = n; OVERRIDES[WORKBENCH_LEVEL] = row;
+        }
         public static LevelRules TableRow(int stage) => TABLE[Mathf.Clamp(stage, 1, TABLE.Length) - 1];
         public static int TableLength => TABLE.Length;
         public static LevelRules For(int stage)
@@ -1068,17 +1110,18 @@ namespace WordDrop
                     rules2.SnapshotForRain(out var after, out var _);
                     var keep = new System.Collections.Generic.HashSet<Vector2Int>();
                     for (int x = 0; x < RulesEngine.COLS; x++) for (int y = 0; y < RulesEngine.ROWS; y++) if (before[x, y] != after[x, y]) keep.Add(new Vector2Int(x, y));
+                    RulesEngine.FixedLetters = r.Letters; rules2.ApplyFixedLetters(keep);   // 11-30 puzzle levels: authored letters go in before anything else is placed
                     RulesEngine.TutorialSwipeCells = null;
                     if (TutorialBeats.WantsSwipePlant(r)) { var sw = rules2.PlantSwipeWord(keep, out _); if (sw != null) foreach (var c in sw) keep.Add(c); }
                     int shortWords = rules2.SeedShortWords(RulesEngine.FULL_START_SHORT_WORDS, keep);
-                    RulesEngine.CrateLayout = r.CrateLayout; RulesEngine.IceLayout = r.IceLayout;
+                    RulesEngine.CrateLayout = r.CrateLayout; RulesEngine.IceLayout = r.IceLayout; SetPuzzleRules(r);
                     Tile.CrateSkin = r.CrateSkin;   // 11-24 vases: set before the board's tiles are (re)built
                     RulesEngine.SafeIsPig = r.SafeSkin == "pig"; RulesEngine.ShelfStyleNext = r.ShelfStyle; RulesEngine.ShelfSpotsNext = r.Spots; RulesEngine.SafeHitsNow = r.SafeHits > 0 ? r.SafeHits : RulesEngine.SAFE_HITS; int safes = 0; int books = (r.ShelfBooks > 0 || r.Safes > 0) ? rules2.PlaceShelves(r.ShelfBooks, keep, r.Safes, out safes) : 0;   // BOOKSHELF (11-03) first: crates must not land on its cells
                     int crates = r.Crates > 0 ? rules2.PlaceCrates(Mathf.RoundToInt(r.Crates * FULL_CRATE_MULT), keep) : 0;
                     if (crates > 0) rules2.AssignCrateHits(r.CrateHits);   // 11-03 multi-hit crates
                     if (r.Grass > 0 && RulesEngine.GRASS_ON) { int gp = rules2.PlaceGrass(r.Grass, r.GrassLayout); Goals.Add(new LevelGoal { Type = GoalType.Grass, Target = gp }); }
                     else rules2.ClearGrass();
-                    int tnt = rules2.PlaceStartTnt(r.StartTnt > 0 ? r.StartTnt : StartTntFor(stage), keep);
+                    int tnt = rules2.PlaceStartTnt(r.StartTnt != 0 ? Mathf.Max(0, r.StartTnt) : StartTntFor(stage), keep);
                     if (!r.Bonus) rules2.PlaceTreasures(stage, keep);   // TREASURE (2026-10-27): random bonus loot, never a goal
                     if (BonusLevelActive) LoadGoldRush(rules2, keep);   // GOLD RUSH (10-30): the bonus starts loaded with specials
                     WinStreak.Apply(rules2, keep);   // 2026-10-23: streak rockets / bombs / disco (live only — the bot's SetupSimLevel skips it)

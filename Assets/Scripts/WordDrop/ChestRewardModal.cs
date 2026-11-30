@@ -25,11 +25,15 @@ namespace WordDrop
         {
             new Reward { kind = Kind.Coins,    amount = 20,  tier = 0, weight = 34f, title = "20 COINS",     sub = "Common" },
             new Reward { kind = Kind.Coins,    amount = 40,  tier = 0, weight = 22f, title = "40 COINS",     sub = "Common" },
-            new Reward { kind = Kind.PowerUps, amount = 1,   tier = 0, weight = 14f, title = "1 POWER-UP",   sub = "Common - lands on the board" },
+            // 11-30 (Spencer: "shouldnt the powerup bonuses be saved for later" - yes): a power-up reward goes into the PRE-LEVEL stock (the
+            // Select Boosters row on the level card: PreBoosters rocket / bomb / royal orb, id = its index) - it is no longer dropped on
+            // the board. One at a time, and the better ones rarer: the shop sells these.
+            new Reward { kind = Kind.PowerUps, amount = 1,   tier = 0, weight = 12f, title = "1 ROCKET",     sub = "Common", id = "0", icon = "special_rocket" },
             new Reward { kind = Kind.Moves,    amount = 2,   tier = 0, weight = 12f, title = "+2 MOVES",     sub = "Common" },
             new Reward { kind = Kind.Coins,    amount = 100, tier = 1, weight = 7f,  title = "100 COINS",    sub = "RARE" },
             new Reward { kind = Kind.Moves,    amount = 5,   tier = 1, weight = 5f,  title = "+5 MOVES",     sub = "RARE" },
-            new Reward { kind = Kind.PowerUps, amount = 3,   tier = 1, weight = 4f,  title = "3 POWER-UPS",  sub = "RARE - land on the board" },
+            new Reward { kind = Kind.PowerUps, amount = 1,   tier = 1, weight = 4f,  title = "1 BOMB",       sub = "RARE", id = "1", icon = "special_bomb" },
+            new Reward { kind = Kind.PowerUps, amount = 1,   tier = 2, weight = 1f,  title = "1 ROYAL ORB",  sub = "EPIC", id = "2", icon = "special_disco" },
             // 11-27 (Spencer: "booster bonuses should be included as well"): one charge of an in-level booster - rare, they are what the shop sells
             new Reward { kind = Kind.Booster,  amount = 1,   tier = 1, weight = 3f,  title = "HAMMER",       sub = "RARE", id = BoosterManager.ID_MALLET,        icon = "1hammer" },
             new Reward { kind = Kind.Booster,  amount = 1,   tier = 1, weight = 3f,  title = "MAGIC GLOVE",  sub = "RARE", id = BoosterManager.ID_FREE_SWAP,     icon = "2glove" },
@@ -169,7 +173,7 @@ namespace WordDrop
             s_icons = new[] { Resources.Load<Texture2D>("Tiles/coin3d_icon"), Resources.Load<Texture2D>("Specials/special_rocket"), Resources.Load<Texture2D>("UI/Chest/moves"), Resources.Load<Texture2D>("Specials/special_bomb"),
                               Resources.Load<Texture2D>("Boosters/1hammer"), Resources.Load<Texture2D>("Boosters/2glove"), Resources.Load<Texture2D>("Boosters/1axe"), Resources.Load<Texture2D>("Boosters/1goldlightning") };
         }
-        private static Texture2D IconFor(Reward r) => r.kind == Kind.Booster ? Resources.Load<Texture2D>("Boosters/" + r.icon) : r.kind == Kind.Coins ? s_icons[0] : r.kind == Kind.PowerUps ? (r.amount > 1 ? s_icons[3] : s_icons[1]) : null;
+        private static Texture2D IconFor(Reward r) => r.kind == Kind.Booster ? Resources.Load<Texture2D>("Boosters/" + r.icon) : r.kind == Kind.Coins ? s_icons[0] : r.kind == Kind.PowerUps ? Resources.Load<Texture2D>("Specials/" + r.icon) : null;
 
         private RectTransform Node(string name, Transform parent, Vector2 anchor, Vector2 size, Vector2 pivot)
         {
@@ -538,6 +542,7 @@ namespace WordDrop
             {
                 string n = icon.name;
                 if (n == "moves") { cw = 0.94f; ch = 0.94f; }
+                else if (n == "special_disco") { cw = 0.80f; ch = 0.84f; }
                 else if (n == "special_rocket") { cw = 0.59f; ch = 0.86f; } else if (n == "special_bomb") { cw = 0.92f; ch = 0.94f; fudge = 0.88f; }   // the bomb drew ~14% large on his screen
                 else if (n == "1hammer") { cw = 0.75f; ch = 0.98f; } else if (n == "2glove") { cw = 0.88f; ch = 0.98f; } else if (n == "1axe") { cw = 0.86f; ch = 0.91f; }
                 else if (n == "2spyglass") { cw = 0.92f; ch = 0.83f; } else if (n == "1goldlightning") { cw = 0.72f; ch = 0.98f; }
@@ -650,15 +655,16 @@ namespace WordDrop
                     onLand = (k, n) => BoosterManager.Instance?.AddCharges(r.id, r.amount);
                     break;
                 }
-                case Kind.PowerUps:
+                case Kind.PowerUps:   // into the pre-level stock: a plate drops in with that power-up and how many you hold, and counts up
                 {
-                    var rules = RulesEngine.Instance; var keep = new HashSet<Vector2Int>(); int[] kinds = r.amount == 1 ? new[] { RulesEngine.SPECIAL_ROCKET_H } : new[] { RulesEngine.SPECIAL_BOMB, RulesEngine.SPECIAL_ROCKET_H, RulesEngine.SPECIAL_ROCKET_V };   // 1 = the rocket its card shows (it was landing as a bomb)
-                    if (rules != null) for (int k = 0; k < r.amount; k++) rules.PlaceStartSpecial(kinds[k % kinds.Length], 1, keep);   // the data now; the tiles change as each one lands
-                    var grid = GridManager.Instance;
-                    foreach (var c in keep) if (grid != null && Camera.main != null) targets.Add(ToLocal(fr, Camera.main.WorldToScreenPoint(grid.CellToWorld(c.x, c.y) + new Vector3(grid.BoardSlideOffsetX, 0f, 0f))));
-                    if (targets.Count == 0) targets.Add(Vector2.zero);
-                    onLand = (k, n) => { if (RulesEngine.Instance != null) GridManager.Instance?.ReconcileSpecialVisuals(RulesEngine.Instance); };
-                    plus = null;
+                    int pi = int.TryParse(r.id, out int pv) ? pv : 0, had = PreBoosters.Count(pi);
+                    PreBoosters.Add(pi, r.amount);
+                    purse = Node("Stock", fr, new Vector2(0.5f, 1f), new Vector2(200f, 100f), new Vector2(0.5f, 0.5f)); purse.anchoredPosition = new Vector2(0f, 90f);
+                    Pic("Plate", purse, new Vector2(0.5f, 0.5f), new Vector2(200f, 100f), Resources.Load<Texture2D>("UI/Chest/tag_rare"), Color.white);
+                    Pic("Icon", purse, new Vector2(0.32f, 0.5f), new Vector2(62f, 62f), icon, Color.white);
+                    purseNum = Txt("Total", purse, new Vector2(0.64f, 0.5f), new Vector2(90f, 44f), had.ToString(), 32, Color.white);
+                    jolt = purse; targets.Add(new Vector2(-36f, fr.rect.height * 0.5f - PURSE_Y));
+                    onLand = (k, n) => { if (purseNum != null) purseNum.text = (had + r.amount).ToString(); };
                     break;
                 }
                 default:   // coins: a purse drops in just under the HUD and counts up as they land
