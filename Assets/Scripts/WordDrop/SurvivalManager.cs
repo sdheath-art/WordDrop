@@ -444,6 +444,7 @@ namespace WordDrop
                     "moves_used", StageStats.MovesMade, "moves_net", _currentStageMovesUsed, "moves_budget", CurrentStageMoveBudget,
                     "continues_used", _continuesInRun };
                 kv.AddRange(StageStats.Fields());
+                PlaytestLedger.Record("out_of_moves", _currentStageIndex, StageStats.MovesMade, CurrentStageMoveBudget, _continuesInRun);   // 11-30 playtest ledger
                 AnalyticsManager.Log("stage_fail", kv.ToArray());
                 AnalyticsManager.FlushToDisk();
             }
@@ -1103,6 +1104,7 @@ namespace WordDrop
                 // Safe to fire analytics now — state is already advanced
                 try
                 {
+                    PlaytestLedger.Record("won", clearedStage, StageStats.MovesMade, clearedBudget, _continuesInRun);   // 11-30 playtest ledger
                     AnalyticsManager.Log("stage_clear",
                         "stage", clearedStage,
                         "target", clearedTarget,

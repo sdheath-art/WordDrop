@@ -95,7 +95,9 @@ namespace WordDrop
         public static float WATER_STRENGTH = 0.60f, WATER_SCALE = 3.0f, WATER_SPEED = 0.035f, WATER_SWELL = 0.08f, WATER_WOBBLE = 0.004f, WATER_GATE = 0.68f;
         public static float WATER_FALL = 0.55f, WATER_FOUNTAIN = 0.6f;
         public static float CLOTH_SWAY = 0.0032f, CLOTH_SPEED = 2.4f;
-        public static float SHORE_FOAM = 0.45f, SHORE_FOAM_SPEED = 0.9f;   // 11-30 foam ring along the walls (second mask, G channel); 0 = still
+        public static float SHORE_DARK = 0.34f;   // 11-30 darker water at the foot of the walls (second mask, B channel); 0 = off
+        public static float SHORE_FOAM = 0.85f, SHORE_FOAM_SPEED = 0.9f;   // 11-30: .45 -> .85, foam "more pronounced" (it had become invisible on the pale shallows)   // 11-30 foam ring along the walls (second mask, G channel); 0 = still
+        public static bool HOME_GULLS = true;    // 11-30 a seagull glides across now and then (HomeGulls below)
         public static bool HOME_PETALS = true;   // 11-30 pink petals drifting off the blossom trees (HomePetals below)   // 11-30 banners sway (second mask, R channel); 0 = still   // waterfalls + fountain (mask G / B)
         private static Material s_waterMat;
         private static Material HomeWaterMaterial(float aspect)
@@ -112,7 +114,7 @@ namespace WordDrop
                 WDLog.Log($"[HomeWater] on (mask {mask.width}x{mask.height}, crests {crest.width}x{crest.height})");
             }
             s_waterMat.SetFloat("_Aspect", aspect); s_waterMat.SetFloat("_Strength", WATER_STRENGTH); s_waterMat.SetFloat("_Scale", WATER_SCALE);
-            s_waterMat.SetFloat("_Speed", WATER_SPEED); s_waterMat.SetFloat("_Gate", WATER_GATE); s_waterMat.SetFloat("_Fall", WATER_FALL); s_waterMat.SetFloat("_Fount", WATER_FOUNTAIN); s_waterMat.SetFloat("_Cloth", CLOTH_SWAY); s_waterMat.SetFloat("_ClothSpeed", CLOTH_SPEED); s_waterMat.SetFloat("_Foam", SHORE_FOAM); s_waterMat.SetFloat("_FoamSpeed", SHORE_FOAM_SPEED); s_waterMat.SetFloat("_Swell", WATER_SWELL); s_waterMat.SetFloat("_Wobble", WATER_WOBBLE);
+            s_waterMat.SetFloat("_Speed", WATER_SPEED); s_waterMat.SetFloat("_Gate", WATER_GATE); s_waterMat.SetFloat("_Fall", WATER_FALL); s_waterMat.SetFloat("_Fount", WATER_FOUNTAIN); s_waterMat.SetFloat("_Cloth", CLOTH_SWAY); s_waterMat.SetFloat("_ClothSpeed", CLOTH_SPEED); s_waterMat.SetFloat("_Foam", SHORE_FOAM); s_waterMat.SetFloat("_FoamSpeed", SHORE_FOAM_SPEED); s_waterMat.SetFloat("_ShoreDark", SHORE_DARK); s_waterMat.SetFloat("_Swell", WATER_SWELL); s_waterMat.SetFloat("_Wobble", WATER_WOBBLE);
             return s_waterMat;
         }
         private Vector2 _mapArtSize;  // the cover-fitted size of the map art, in canvas units
@@ -2025,6 +2027,7 @@ namespace WordDrop
                 bgRT.anchoredPosition = MapArtOffset(cover, canvasRect);
                 _mapArtSize = cover;
                 HomePetals.Ensure(bgRT, cover, HOME_ISLAND && HOME_PETALS);
+                HomeGulls.Ensure(bgRT, cover, HOME_ISLAND && HOME_GULLS);
 
                 WDLog.Log($"[LevelMap] map art {mapArt.rect.width}x{mapArt.rect.height} " +
                           $"(aspect {artAspect:F3}) cover-fitted to {cover.x:F0}x{cover.y:F0} " +
@@ -2735,6 +2738,129 @@ namespace WordDrop
                 var pos = p.from + p.drift * (u * ease) + new Vector2(Mathf.Sin(p.t * 1.6f + p.phase) * p.sway, Mathf.Sin(p.t * 2.3f + p.phase) * p.sway * 0.25f);
                 p.rt.anchoredPosition = pos; p.rt.localRotation = Quaternion.Euler(0f, 0f, p.spin * p.t + Mathf.Sin(p.t * 2f + p.phase) * 25f);
                 var c = p.img.color; c.a = Mathf.Clamp01(u * 6f) * Mathf.Clamp01((1f - u) * 3f) * 0.95f; p.img.color = c;
+            }
+        }
+        private void OnDestroy() { if (s_inst == this) s_inst = null; }
+    }
+
+    /// <summary>11-30 HOME SCREEN SEAGULLS (Spencer: "can you make seagulls flying by"): every so often a gull, seen from above, glides
+    /// across the home picture with its shadow on the water below - a few wing beats, then a glide. Drawn from simple shapes in
+    /// code (no art file): a white body with a yellow beak and two long swept wings with dark tips. uGUI images parented to the
+    /// home art, above the petals, under the HUD.</summary>
+    public class HomeGulls : MonoBehaviour
+    {
+        public static float EVERY_MIN = 7f, EVERY_MAX = 15f, SPAN = 24f, SPEED_MIN = 62f, SPEED_MAX = 96f, PAIR_CHANCE = 0.3f;
+        // 11-30 (Spencer: the shadow is a nice touch "but the distance from the water doesnt really make sense from the perspective
+        // angle of the scene"): the picture is seen from above at a slant, so a thing HIGH above the sea is drawn well ABOVE the spot
+        // it is over. A shadow 13 units away said "skimming the water" for a bird drawn the size of a rooftop. Each gull now has a
+        // flying height; its shadow lies that far straight down the screen (and a little to the right, the way the scene's light
+        // falls), smaller and fainter the higher the bird.
+        public static float ALT_MIN = 60f, ALT_MAX = 105f, SHADOW_SIDE = 0.22f;
+        private static HomeGulls s_inst; private static Sprite s_wing, s_body;
+        private class G { public RectTransform root, shadow, wl, wr, swl, swr; public CanvasGroup shadowCg; public Vector2 from, to; public float t, dur, bob, phase, flapT, alt, cycle, beatTime; public int beats; public bool live; }
+        private readonly List<G> _gulls = new List<G>(); private Vector2 _size; private float _next = 2.5f;
+
+        public static void Ensure(RectTransform art, Vector2 size, bool on)
+        {
+            if (s_inst == null && on && art != null)
+            {
+                var go = new GameObject("HomeGulls", typeof(RectTransform)); go.transform.SetParent(art, false);
+                var rt = (RectTransform)go.transform; rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f); rt.anchoredPosition = Vector2.zero;
+                s_inst = go.AddComponent<HomeGulls>();
+            }
+            if (s_inst != null) { s_inst._size = size; s_inst.gameObject.SetActive(on); s_inst.transform.SetAsLastSibling(); }
+        }
+        private static void MakeSprites()
+        {
+            if (s_wing != null) return;
+            const int N = 96, M = 40; var w = new Texture2D(N, M, TextureFormat.RGBA32, false); var px = new Color[N * M];
+            for (int y = 0; y < M; y++) for (int x = 0; x < N; x++)
+            {   // u runs root -> tip; the wing sweeps back and tapers; pale grey toward the tip, a dark tip
+                float u = (x + 0.5f) / N, v = (y + 0.5f) / M;
+                float c = 0.36f + 0.34f * u * u, half = 0.20f * Mathf.Pow(1f - u, 0.55f) + 0.035f;
+                float a = Mathf.Clamp01(-(Mathf.Abs(v - c) - half) * M / 1.5f) * Mathf.Clamp01((1f - u) * 14f);
+                float g = 1f - 0.20f * Mathf.Clamp01((u - 0.35f) / 0.5f), tip = Mathf.Clamp01((u - 0.80f) / 0.10f);
+                float k = g * (1f - tip) + 0.16f * tip - Mathf.Clamp01((v - c) / half) * 0.10f;
+                px[y * N + x] = new Color(k, k, k, a);
+            }
+            w.SetPixels(px); w.Apply(); w.filterMode = FilterMode.Bilinear; w.wrapMode = TextureWrapMode.Clamp;
+            s_wing = Sprite.Create(w, new Rect(0, 0, N, M), new Vector2(0f, 0.5f), 100f);
+            const int BN = 56, BM = 28; var b = new Texture2D(BN, BM, TextureFormat.RGBA32, false); var bp = new Color[BN * BM];
+            for (int y = 0; y < BM; y++) for (int x = 0; x < BN; x++)
+            {   // a plump teardrop pointing +x: narrower at the tail, a yellow beak, a greyer tail
+                float u = (x + 0.5f) / BN * 2f - 1f, v = (y + 0.5f) / BM * 2f - 1f;
+                float back = Mathf.Clamp01(-u), front = Mathf.Clamp01(u);
+                float wd = 0.50f * (1f - 0.55f * back * back) * (1f - 0.25f * front * front);
+                float d = (u / 0.92f) * (u / 0.92f) + (v / wd) * (v / wd); float a = Mathf.Clamp01((1f - d) * 5f);
+                Color col = u > 0.70f ? new Color(1f, 0.78f, 0.20f, a) : Color.white; float tail = Mathf.Clamp01((-u - 0.55f) / 0.3f) * 0.35f;
+                bp[y * BN + x] = new Color(col.r * (1f - tail), col.g * (1f - tail), col.b * (1f - tail), a);
+            }
+            b.SetPixels(bp); b.Apply(); b.filterMode = FilterMode.Bilinear; b.wrapMode = TextureWrapMode.Clamp;
+            s_body = Sprite.Create(b, new Rect(0, 0, BN, BM), new Vector2(0.5f, 0.5f), 100f);
+        }
+        private RectTransform Part(Transform parent, Sprite sp, Vector2 size, Vector2 pivot, Color c)
+        {
+            var go = new GameObject("p", typeof(RectTransform)); go.transform.SetParent(parent, false);
+            var rt = (RectTransform)go.transform; rt.pivot = pivot; rt.sizeDelta = size; var im = go.AddComponent<Image>(); im.sprite = sp; im.color = c; im.raycastTarget = false; return rt;
+        }
+        private G Build()
+        {
+            MakeSprites(); var g = new G(); float half = SPAN * 0.5f, chord = SPAN * 0.22f;
+            Color sh = new Color(0.02f, 0.10f, 0.20f, 0.22f);
+            var sgo = new GameObject("GullShadow", typeof(RectTransform)); sgo.transform.SetParent(transform, false); g.shadow = (RectTransform)sgo.transform; g.shadowCg = sgo.AddComponent<CanvasGroup>(); g.shadowCg.blocksRaycasts = false;
+            g.swl = Part(g.shadow, s_wing, new Vector2(half, chord), new Vector2(0f, 0.5f), sh); g.swl.localRotation = Quaternion.Euler(0, 0, 90);
+            g.swr = Part(g.shadow, s_wing, new Vector2(half, chord), new Vector2(0f, 0.5f), sh); g.swr.localRotation = Quaternion.Euler(0, 0, -90); g.swr.localScale = new Vector3(1, -1, 1);
+            Part(g.shadow, s_body, new Vector2(SPAN * 0.42f, SPAN * 0.20f), new Vector2(0.5f, 0.5f), sh);
+            var rgo = new GameObject("Gull", typeof(RectTransform)); rgo.transform.SetParent(transform, false); g.root = (RectTransform)rgo.transform;
+            g.wl = Part(g.root, s_wing, new Vector2(half, chord), new Vector2(0f, 0.5f), Color.white); g.wl.localRotation = Quaternion.Euler(0, 0, 90);
+            g.wr = Part(g.root, s_wing, new Vector2(half, chord), new Vector2(0f, 0.5f), Color.white); g.wr.localRotation = Quaternion.Euler(0, 0, -90); g.wr.localScale = new Vector3(1, -1, 1);
+            Part(g.root, s_body, new Vector2(SPAN * 0.42f, SPAN * 0.20f), new Vector2(0.5f, 0.5f), Color.white);
+            _gulls.Add(g); return g;
+        }
+        private void Launch(Vector2 from, Vector2 to, float speed, float delay)
+        {
+            G g = null; foreach (var x in _gulls) if (!x.live) { g = x; break; }
+            if (g == null) g = Build();
+            g.from = from; g.to = to; g.dur = Vector2.Distance(from, to) / speed; g.t = -delay; g.bob = Random.Range(6f, 14f); g.phase = Random.Range(0f, 6.28f); g.flapT = Random.Range(0f, 3f); g.live = true; g.alt = Random.Range(ALT_MIN, ALT_MAX);
+            // 11-30 (Spencer: two on screen "should probably not flap wings exactly at the same time"): every gull has its own rhythm -
+            // 2 to 4 beats, its own beat speed and glide length - and no two start their beats within 0.6 s of each other.
+            g.beats = Random.Range(2, 5); g.beatTime = Random.Range(0.30f, 0.42f); g.cycle = g.beats * g.beatTime + Random.Range(1.4f, 2.8f);
+            g.flapT = Random.Range(0f, g.cycle);
+            for (int tries = 0; tries < 8; tries++)
+            {
+                bool clash = false;
+                foreach (var o in _gulls) if (o != g && o.live && o.cycle > 0f && Mathf.Abs(Mathf.DeltaAngle(o.flapT / o.cycle * 360f, g.flapT / g.cycle * 360f)) < 70f) { clash = true; break; }
+                if (!clash) break; g.flapT = Random.Range(0f, g.cycle);
+            }
+            g.root.gameObject.SetActive(true); g.shadow.gameObject.SetActive(true);
+        }
+        private void Update()
+        {
+            float dt = Time.unscaledDeltaTime; _next -= dt;
+            if (_next <= 0f && _size.x > 1f)
+            {
+                _next = Random.Range(EVERY_MIN, EVERY_MAX);
+                bool ltr = Random.value < 0.5f; float hx = _size.x * 0.5f + SPAN * 1.5f;
+                float y0 = Random.Range(-0.42f, 0.40f) * _size.y, y1 = y0 + Random.Range(-0.16f, 0.16f) * _size.y;
+                var a = new Vector2(ltr ? -hx : hx, y0); var b = new Vector2(ltr ? hx : -hx, y1); float sp = Random.Range(SPEED_MIN, SPEED_MAX);
+                Launch(a, b, sp, 0f);
+                if (Random.value < PAIR_CHANCE) { var off = new Vector2(ltr ? -SPAN * 1.6f : SPAN * 1.6f, -SPAN * 1.1f); Launch(a + off, b + off, sp, 0f); }
+            }
+            foreach (var g in _gulls)
+            {
+                if (!g.live) continue; g.t += dt; if (g.t < 0f) continue;
+                float u = g.t / g.dur; if (u >= 1f) { g.live = false; g.root.gameObject.SetActive(false); g.shadow.gameObject.SetActive(false); continue; }
+                Vector2 dir = (g.to - g.from).normalized, perp = new Vector2(-dir.y, dir.x);
+                float sway = Mathf.Sin(g.t * 0.7f + g.phase) * g.bob;
+                Vector2 pos = Vector2.Lerp(g.from, g.to, u) + perp * sway;
+                float ang = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg + Mathf.Cos(g.t * 0.7f + g.phase) * g.bob * 0.9f;
+                g.root.anchoredPosition = pos; g.root.localRotation = Quaternion.Euler(0, 0, ang);
+                float hk = Mathf.InverseLerp(ALT_MIN, ALT_MAX, g.alt);
+                g.shadow.anchoredPosition = pos + new Vector2(g.alt * SHADOW_SIDE, -g.alt); g.shadow.localRotation = g.root.localRotation; g.shadow.localScale = Vector3.one * Mathf.Lerp(0.82f, 0.68f, hk);
+                if (g.shadowCg != null) g.shadowCg.alpha = Mathf.Lerp(0.85f, 0.55f, hk);
+                // three quick beats, then a glide of about two seconds
+                g.flapT += dt; float cyc = g.flapT % g.cycle, beatSpan = g.beats * g.beatTime; float flap = cyc < beatSpan ? 0.80f + 0.20f * Mathf.Cos(cyc / g.beatTime * 6.2832f) : 1f;
+                var sc = new Vector3(flap, 1f, 1f); g.wl.localScale = sc; g.swl.localScale = sc; g.wr.localScale = new Vector3(flap, -1f, 1f); g.swr.localScale = new Vector3(flap, -1f, 1f);
             }
         }
         private void OnDestroy() { if (s_inst == this) s_inst = null; }

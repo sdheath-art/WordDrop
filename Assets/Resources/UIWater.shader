@@ -17,6 +17,7 @@ Shader "UI/Water"
         _ClothSpeed ("Cloth speed", Float) = 2.4
         _Foam ("Shore foam", Float) = 0.55
         _FoamSpeed ("Shore foam speed", Float) = 0.9
+        _ShoreDark ("Darker water at the foot of the walls", Float) = 0.30
         _CrestColor ("Crest colour", Color) = (0.66, 0.88, 0.97, 1)
         _Strength ("Crest strength", Float) = 0.75
         _Scale ("Tiles across the width", Float) = 3.0
@@ -54,7 +55,7 @@ Shader "UI/Water"
             struct v2f { float4 vertex : SV_POSITION; fixed4 color : COLOR; float2 texcoord : TEXCOORD0; };
             sampler2D _MainTex; sampler2D _MaskTex; sampler2D _CrestTex; sampler2D _Mask2Tex;
             fixed4 _Color; fixed4 _CrestColor;
-            float _Strength, _Scale, _Speed, _Aspect, _Swell, _Wobble, _Gate, _Fall, _Fount, _Cloth, _ClothSpeed, _Foam, _FoamSpeed;
+            float _Strength, _Scale, _Speed, _Aspect, _Swell, _Wobble, _Gate, _Fall, _Fount, _Cloth, _ClothSpeed, _Foam, _FoamSpeed, _ShoreDark;
             v2f vert (appdata_t v)
             {
                 v2f o; o.vertex = UnityObjectToClipPos(v.vertex); o.texcoord = v.texcoord; o.color = v.color * _Color; return o;
@@ -83,15 +84,24 @@ Shader "UI/Water"
                 fixed4 col = tex2D(_MainTex, uv + cuv + (float2(sw, sw2) - 0.5) * _Wobble * m);
                 col.rgb *= 1.0 + (sw - 0.5) * 2.0 * _Swell * m;
                 col.rgb = lerp(col.rgb, _CrestColor.rgb, crest * _Strength * m);
-                // SHORE FOAM: a pale ring that rolls out from the walls and fades, never in step all the way round
+                // DEEP WATER AT THE WALL: the sea is darker right under the foam line and eases back to normal further out
+                float dw = D(mk2.b);
+                // (the project renders in LINEAR light: a 30% darker picture needs x0.7^2.2 here - the first version multiplied by
+                //  0.7 directly, which shows as only ~6% darker; Spencer: "i dont really notice anything")
+                float3 dk = 1.0 - _ShoreDark * dw * dw * (0.88 + 0.12 * sin(_Time.y * _FoamSpeed * 0.7 + sw * 6.0)) * float3(1.0, 0.97, 0.72);
+                col.rgb *= pow(saturate(dk), 2.2);
+                // SHORE FOAM (11-30 v3, from Spencer's reference: a THIN line, about 0.27% of the picture's width, brightest right at
+                // the stone and feathering away into the water, uneven in thickness (1-7 px there), missing in places, pale
+                // blue-white rather than white). sh = 1 at the stone .. 0 about 11 px out.
                 float sh = D(mk2.g);
-                float ph = _Time.y * _FoamSpeed + sw * 5.0 + sw2 * 3.0;
-                float reach = 0.62 - 0.30 * frac(ph * 0.159);                    // the ring travels outward (1 at the wall .. 0 far out)
-                float life = sin(frac(ph * 0.159) * 3.14159);                    // fades in, then out, each trip
-                float rq = (sh - reach) / 0.13;
-                float ring = exp(-rq * rq) * life * step(0.02, sh);
-                float lap = smoothstep(0.80, 1.0, sh) * (0.55 + 0.45 * sin(_Time.y * _FoamSpeed * 1.3 + sw * 6.0));   // the wash right at the stone
-                col.rgb = lerp(col.rgb, fixed3(0.90, 0.98, 1.0), saturate(ring * 0.8 + lap * 0.5) * _Foam);
+                float2 fq = float2(uv.x, uv.y * _Aspect);
+                float n1 = D(tex2D(_CrestTex, fq * 7.0 + float2(_Time.y * 0.020, _Time.y * 0.012)).g);          // how thick, here
+                float n2 = D(tex2D(_CrestTex, fq * 11.0 + float2(-_Time.y * 0.027, _Time.y * 0.016) + 0.37).g); // is there foam, here
+                float thick = 0.10 + 0.50 * n1 * n1 + 0.06 * sin(_Time.y * _FoamSpeed + sw * 6.0);
+                float body = smoothstep(1.0 - thick, 1.0 - thick * 0.25, sh);                                   // soft lower edge, full at the stone
+                float there = 0.30 + 0.70 * smoothstep(0.30, 0.52, n2);
+                float foam = saturate(body * there) * step(0.02, sh);
+                col.rgb = lerp(col.rgb, fixed3(0.80, 0.94, 1.0), foam * _Foam);
                 // WATERFALLS: long thin streaks of light running DOWN (the screen's own clock, not the sea's slow one)
                 float ft = _Time.y;
                 float s1 = D(tex2D(_CrestTex, float2(uv.x * 46.0, uv.y * _Aspect * 3.6 + ft * 0.90)).g);   // 11-30: shorter streaks (were stretched too tall)

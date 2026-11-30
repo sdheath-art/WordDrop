@@ -1,0 +1,10 @@
+when,level,name,design,result,moves_used,moves_budget,continues,seconds,streak
+2026-11-30 07:30:00,28,Two Towers (bridge),backfill,won,,36,0,,
+2026-11-30 08:00:00,37,Key Letter v1 (letter column),backfill,won,3,6,0,24,
+2026-11-30 08:33:00,37,Key Letter v4 (3 crates + tomes),backfill,won,7,22,0,60,
+2026-11-30 08:50:00,37,Key Letter v5 (3 crates no tomes),backfill,out_of_moves,29,14,3,164,
+2026-11-30 10:55:00,37,Lettered Crates (dropped),backfill,out_of_moves,38,18,4,569,
+2026-11-30 11:00:00,38,Cold Feathers,backfill,won,33,44,0,138,
+2026-11-30 11:03:00,39,The Keep,backfill,won,30,44,0,163,
+2026-11-30 11:06:00,40,Harvest,backfill,won,28,42,0,173,
+2026-11-30 11:31:59,27,Egg Nest,fedde29d,won,26,36,0,132,13

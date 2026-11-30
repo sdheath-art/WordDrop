@@ -717,7 +717,7 @@ namespace WordDrop
         // (a draft row) from the moment the game loads, so it is there however level 37 is reached - the FX menu button, the level
         // jump, or the map. His first try jumped to 37 without the button and got the old 'Bookends'. Remove before a tester build.
         public const int WORKBENCH_LEVEL = 37;
-        public static int WorkbenchPuzzle = 3;   // which puzzle level 37 starts as (FX Test Menu buttons switch it). 11-30: puzzle 2 DROPPED by Spencer, back to Key Letter
+        public static int WorkbenchPuzzle = 4;   // 11-30: puzzle 3 (lettered crates) DROPPED - Spencer read the stamped crates as letter tiles and tried to spell POST through the P crate   // which puzzle level 37 starts as (FX Test Menu buttons switch it). 11-30: puzzle 2 DROPPED by Spencer, back to Key Letter
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void InstallWorkbench() { if (WorkbenchPuzzle > 0) InstallPuzzle(WorkbenchPuzzle); }
         public static void InstallPuzzle(int n)
@@ -1039,7 +1039,7 @@ namespace WordDrop
 
         public static void Apply(int internalStage)
         {
-            if (!RulesEngine.Simulating) { AnalyticsManager.Log("level_start", "stage", internalStage, "level", LevelMapPanel.DisplayNum(internalStage)); PlaythroughStats.Reset(); }   // 11-04 play log: start line + fresh pace clock
+            if (!RulesEngine.Simulating) { PlaytestLedger.LevelStarted(); AnalyticsManager.Log("level_start", "stage", internalStage, "level", LevelMapPanel.DisplayNum(internalStage)); PlaythroughStats.Reset(); }   // 11-04 play log: start line + fresh pace clock
             // ⚠️ INTERNAL STAGE != THE LEVEL THE PLAYER SEES. 2026-10-19 — Spencer started a run,
             // saw "LEVEL 1", and it had ice in it. Cause: with the tutorial complete a run begins
             // at INTERNAL stage 11 (RunStartStage = TUTORIAL_LEVELS + 1), and LevelMapPanel maps
