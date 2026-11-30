@@ -86,6 +86,31 @@ namespace WordDrop
         private Image _bgTopImg;      // recolored per world
         private bool    _hasMapArt;   // true once the painted map is in — suppresses the per-world tint
         public static bool HOME_ISLAND = true;
+        // 11-30 MOVING WATER on the island home screen (Spencer's recording of a reference: crests fade in and out, colour steady).
+        // UI/Water shader (Resources/UIWater.shader) + a sea mask + a tileable crest texture, both made by
+        // WordDrop_Art/map_islands/make_home_water.py. HOME_WATER = false = the still picture. The numbers are live-tunable.
+        public static bool HOME_WATER = true;
+        // 11-30 after Spencer's first recording ("maybe there are too many ripples"): measured crest share 16.6% of the sea vs 6.8% in
+        // the reference, changing ~2.5x faster, and the crests had washed the sea to 71,142,184 -> gate up, strength and speed down.
+        public static float WATER_STRENGTH = 0.60f, WATER_SCALE = 3.0f, WATER_SPEED = 0.035f, WATER_SWELL = 0.08f, WATER_WOBBLE = 0.004f, WATER_GATE = 0.68f;
+        public static float WATER_FALL = 0.55f, WATER_FOUNTAIN = 0.6f;   // waterfalls + fountain (mask G / B)
+        private static Material s_waterMat;
+        private static Material HomeWaterMaterial(float aspect)
+        {
+            if (s_waterMat == null)
+            {
+                var sh = Resources.Load<Shader>("UIWater"); var mask = Resources.Load<Texture2D>("UI/home_island_library_mask"); var crest = Resources.Load<Texture2D>("UI/water_crests");
+                if (sh != null && !sh.isSupported) { WDLog.Log("[HomeWater] shader not supported / did not compile - still picture"); return null; }
+                if (sh == null || mask == null || crest == null) { WDLog.Log($"[HomeWater] missing: shader {sh != null}, mask {mask != null}, crests {crest != null} - still picture"); return null; }
+                crest.wrapMode = TextureWrapMode.Repeat; crest.filterMode = FilterMode.Bilinear; mask.wrapMode = TextureWrapMode.Clamp;
+                s_waterMat = new Material(sh) { name = "HomeWater" };
+                s_waterMat.SetTexture("_MaskTex", mask); s_waterMat.SetTexture("_CrestTex", crest);
+                WDLog.Log($"[HomeWater] on (mask {mask.width}x{mask.height}, crests {crest.width}x{crest.height})");
+            }
+            s_waterMat.SetFloat("_Aspect", aspect); s_waterMat.SetFloat("_Strength", WATER_STRENGTH); s_waterMat.SetFloat("_Scale", WATER_SCALE);
+            s_waterMat.SetFloat("_Speed", WATER_SPEED); s_waterMat.SetFloat("_Gate", WATER_GATE); s_waterMat.SetFloat("_Fall", WATER_FALL); s_waterMat.SetFloat("_Fount", WATER_FOUNTAIN); s_waterMat.SetFloat("_Swell", WATER_SWELL); s_waterMat.SetFloat("_Wobble", WATER_WOBBLE);
+            return s_waterMat;
+        }
         private Vector2 _mapArtSize;  // the cover-fitted size of the map art, in canvas units
         private Image _bgBottomImg;   // recolored per world
         private Image _avatarFill;    // recolored per world
@@ -1968,6 +1993,7 @@ namespace WordDrop
             {
                 _hasMapArt = true;
                 _bgBottomImg.sprite         = mapArt;
+                _bgBottomImg.material       = HOME_ISLAND && HOME_WATER ? HomeWaterMaterial(mapArt.rect.height / Mathf.Max(1f, mapArt.rect.width)) : null;
                 _bgBottomImg.color          = Color.white;
                 _bgBottomImg.preserveAspect = false;
                 if (_bgTopImg != null) _bgTopImg.gameObject.SetActive(false);

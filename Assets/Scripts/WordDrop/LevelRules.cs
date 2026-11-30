@@ -712,7 +712,7 @@ namespace WordDrop
         // (a draft row) from the moment the game loads, so it is there however level 37 is reached - the FX menu button, the level
         // jump, or the map. His first try jumped to 37 without the button and got the old 'Bookends'. Remove before a tester build.
         public const int WORKBENCH_LEVEL = 37;
-        public static int WorkbenchPuzzle = 1;
+        public static int WorkbenchPuzzle = 2;   // which puzzle level 37 starts as (FX Test Menu buttons switch it)
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void InstallWorkbench() { if (WorkbenchPuzzle > 0) InstallPuzzle(WorkbenchPuzzle); }
         public static void InstallPuzzle(int n)
@@ -725,9 +725,18 @@ namespace WordDrop
                 // ... stacked crates with one letter that makes the word"). The key F stands on three crates in a column the board cannot
                 // touch. A rocket fired by a word clears its whole row, crate included, so each layer needs a rocket (a 5+ letter word)
                 // set off on that row. When F reaches the floor it sits beside the frozen U Z Z: swipe FUZZ.
-                row.Name = "Key Letter"; row.IceCount = 3; row.Shape = "keycol2"; row.Moves = 14; row.StartTnt = -1; row.DeadRefill = "0"; row.EarnedOnly = true;   // 11-30 Spencer won v4 in 7 of 22 moves ("probably too easy"): 4-letter words were turning into rescue tomes that flew to the crates
-                row.Crates = 3; row.CrateHits = "1"; row.CrateLayout = "@......./......./......./......./......./......./#....../#....../#......";
-                row.Letters = "W....../V....../X....../Q....../J....../F....../......./......./.uzz...";   // 11-30 Spencer: fill above the F with letters that cannot make a word (all consonants)
+                row.Name = "Key Letter"; row.IceCount = 3; row.Shape = "keycol2"; row.Moves = 14; row.StartTnt = -1; row.DeadRefill = "0"; row.EarnedOnly = false;
+                // TUNING SO FAR (Spencer's plays, 11-30): tomes from every earned power-up + 3 crates + 22 moves = won in 7 ("too easy");
+                // no tomes (aimed rockets only) + 3 crates + 14 moves = 2 crates down after 19 moves, not won after 29 and 3 continues
+                // ("definitely harder" - too hard). Now the middle: tomes back, a taller stack of FOUR crates, 14 moves.
+                row.Crates = 4; row.CrateHits = "1"; row.CrateLayout = "@......./......./......./......./......./#....../#....../#....../#......";
+                row.Letters = "W....../V....../X....../Q....../F....../......./......./......./.uzz...";   // 11-30 Spencer: fill above the F with letters that cannot make a word (all consonants)
+            }
+            if (n == 2)
+            {   // LAST LETTERS: the board NEVER refills - the letters you see are all you get. Six rows of letters over a pyramid of
+                // one-hit crates; every word spends letters for good, so which word you make next to which crates matters.
+                row.Name = "Last Letters"; row.NoRefill = "all"; row.Moves = 12;
+                row.Crates = 15; row.CrateHits = "1"; row.CrateLayout = "@......./......./......./......./......./......./..###../.#####./#######";
             }
             WorkbenchPuzzle = n; OVERRIDES[WORKBENCH_LEVEL] = row;
         }

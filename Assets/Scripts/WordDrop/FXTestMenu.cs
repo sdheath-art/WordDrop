@@ -321,12 +321,16 @@ namespace WordDrop
             // whatever is on screen. The second / third buttons force a rare / epic card so those bursts can be seen.
             // 11-30 PUZZLE WORKBENCH (Spencer: "generate one level at a time, i can playtest it and tell you what to tweek"): each button
             // puts ONE puzzle level on as level 37 and jumps to it. Order and difficulty get sorted later.
-            if (GUI.Button(new Rect(0, innerY, PANEL_W - 20, BTN_H), "PUZZLE 1: Key Letter", _btnStyle))
-            {
-                _open = false; LevelRules.InstallPuzzle(1); LevelRules.ForceFreshBoardOnNextApply();
-                SurvivalManager.Instance?.DebugJumpToStage(37 + LevelMapPanel.TUTORIAL_LEVELS);
-            }
-            innerY += BTN_H + GAP;
+            { string[] pz = { "PUZZLE 1: Key Letter", "PUZZLE 2: Last Letters (no refills)" };
+              for (int pi = 0; pi < pz.Length; pi++)
+              {
+                  if (GUI.Button(new Rect(0, innerY, PANEL_W - 20, BTN_H), pz[pi] + (LevelRules.WorkbenchPuzzle == pi + 1 ? "  <" : ""), _btnStyle))
+                  {
+                      _open = false; LevelRules.InstallPuzzle(pi + 1); LevelRules.ForceFreshBoardOnNextApply();
+                      SurvivalManager.Instance?.DebugJumpToStage(LevelRules.WORKBENCH_LEVEL + LevelMapPanel.TUTORIAL_LEVELS);
+                  }
+                  innerY += BTN_H + GAP;
+              } }
             if (GUI.Button(new Rect(0, innerY, PANEL_W - 20, BTN_H), "TREASURE CHEST: open one", _btnStyle)) { _open = false; ChestRewardModal.DebugOpen(-1); }
             innerY += BTN_H + GAP;
             if (GUI.Button(new Rect(0, innerY, PANEL_W - 20, BTN_H), "Chest: put a CHEST LEVEL on (level 27)", _btnStyle))
