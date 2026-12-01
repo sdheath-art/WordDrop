@@ -3859,8 +3859,10 @@ namespace WordDrop
             var book = ShelfBookFlySprite(CrateKind == 3 ? 0 : CrateKind == 4 ? 3 : 4);   // the shelf's red / green / gold book
             for (int i = 0; i < Mathf.Clamp(n, 1, RulesEngine.TRAY_BOOKS); i++) HUDManager.Instance.FlyBook(transform.position, book);
         }
+        private static Sprite s_anchor; private static bool s_anchorTried;
         public static Sprite CrateSpriteFor(int hp, int kind)
         {
+            if (RulesEngine.IsAnchor(kind)) { if (!s_anchorTried) { s_anchorTried = true; var at = Resources.Load<Texture2D>("Blockers/anchor"); if (at != null) s_anchor = Sprite.Create(at, new Rect(0, 0, at.width, at.height), new Vector2(0.5f, 0.5f), at.width); } if (s_anchor != null) return s_anchor; }   // 12-01 anchor block
             if (RulesEngine.IsWall(kind)) return WallBlankSprite;   // the wall is drawn by its four joined quarters (SetWallMask)
             var ks = RulesEngine.IsBookTray(kind) ? BookTraySprite(kind, hp) : kind != 0 ? CrateKindSprite(kind, hp <= 1) : null;
             return ks ?? CrateSpriteFor(hp);

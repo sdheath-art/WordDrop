@@ -1235,6 +1235,7 @@ namespace WordDrop
         public static bool PuzzleEarnedOnly;   // 11-30: this level never turns a power-up into a flying tome as a rescue - rockets and bombs have to be aimed
         public static int RefillPerCrate, RefillBudget; private static int s_refillSeen;   // crates-hold-the-letters puzzle (0 = off)
         public static bool ChestIsGoal;   // 11-30 puzzle levels whose whole point is opening the chest: it counts in the Crates goal
+        public static int PuzzleTomeLen;   // 12-01: > 0 = on this level every word of this many letters (with no power-up of its own) leaves a flying tome
         public static bool PuzzleNoPowerUps;   // this puzzle level makes no power-ups at all
         public static readonly HashSet<int> NoRefillCols = new HashSet<int>();
         /// <summary>Columns that refill with dead consonants only (no Y, no S/H/M/P/R/T: PSST, HMMM, BRRR, PFFT...). Letters in a
@@ -2587,6 +2588,11 @@ namespace WordDrop
             ["start3"]    = "..###../..###../#######/#######/#######/..###../..###../..###../.......",   // 11-30 level 3: a cross, 36 letters - the rocket lesson's five-letter word fits across the three full rows or down the three middle columns
             ["keycol"]    = "#...###/#...###/#...###/#...###/#...###/#...###/#...###/#...###/#######",   // 11-30 puzzle: a 1-wide column joined to the board only by a 3-square bridge
             ["keycol2"]   = "#.#####/#.#####/#.#####/#.#####/#.#####/#.#####/#.#####/#.#####/#######",   // 11-30 puzzle: short key column beside a 5-wide board, ice bridge on the bottom row
+            ["hall"]      = "#######/#######/#######/#######/#######/..##.../..##.../..##.../..##...",   // 12-01 (Spencer, RK reference): letters on top, a two-wide hallway down to one safe
+            ["shelffoot"] = "#######/#######/#######/#######/#######/#######/#######/#######/..###..",   // 12-01 level 41: no floor squares under the long shelf (they could never refill - Spencer saw the empty corners)
+            ["corners"]   = "#.....#/......./.#####./.#####./.#####./.#####./.#####./......./#.....#",   // 12-01 (Spencer, RK propeller intro): a 5x5 board, one unreachable pocket in each corner
+            ["owlcol_r"]  = "####.##/####.##/####.##/####.##/####.##/####.##/####.##/####.##/####.##",   // 12-01: the owl strip on the right
+            ["owlcol"]    = "##.####/##.####/##.####/##.####/##.####/##.####/##.####/##.####/##.####",   // 12-01 puzzle (Spencer): a two-wide owl strip standing by itself beside a 4-wide board
             ["tee"]       = "#######/#######/#######/.#####./.#####./.#####./.#####./.#####./.#####.",
             ["keyhole"]   = "..###../.#####./#######/#######/#######/.#####./..###../..###../..###..",
             ["castle"]    = "#.#.#.#/#######/#######/#######/#######/#######/#######/#######/#######",
@@ -2653,7 +2659,7 @@ namespace WordDrop
         public const int TRAY_BOOKS = 3;
         public static bool IsBookTray(int kind) => kind >= 3 && kind <= 5;
         /// <summary>Free-form '@' mask characters: '#' crate (0), 'e' egg (1), 's' stone (2), 'r' / 'g' / 'y' book trays (3 / 4 / 5). -1 = not a piece.</summary>
-        public static int MaskKind(char ch) => ch == '#' ? 0 : ch == 'e' ? 1 : ch == 's' ? 2 : ch == 'r' ? 3 : ch == 'g' ? 4 : ch == 'y' ? 5 : ch == 'i' ? 6 : ch == 'W' ? 7 : ch == 'G' ? 8 : -1;
+        public static int MaskKind(char ch) => ch == '#' ? 0 : ch == 'e' ? 1 : ch == 's' ? 2 : ch == 'r' ? 3 : ch == 'g' ? 4 : ch == 'y' ? 5 : ch == 'i' ? 6 : ch == 'W' ? 7 : ch == 'G' ? 8 : ch == 'A' ? 9 : -1;
         // 11-27 INK POT (Spencer's art; the first piece that acts against the player). A crate KIND (6, mask 'i') that takes INK_POT_HITS
         // hits and counts in the Crates goal. Every INK_EVERY player moves it BURSTS: each plain letter touching it (4 sides) is INKED -
         // it cannot be swapped until a word uses it. A word hitting the pot resets its countdown; breaking it cleans all the ink it spilled.
@@ -2665,8 +2671,12 @@ namespace WordDrop
         public static bool IsChest(int kind) => kind == 8;
         /// <summary>Chests opened in the live game whose reward card has not been shown yet (ChestRewardModal polls this once the board settles).</summary>
         public static int ChestsPending;
-        public static bool IsWall(int kind) => kind == 7;
-        public bool IsWallAt(int x, int y) { var d = InBounds(x, y) ? _board[x, y] : null; return d != null && d.IsStone && d.ShelfPart == 0 && IsWall(d.CrateKind); }
+        // 12-01 ANCHOR BLOCK (Spencer's art; "these should be pieces that are indestructible and will be introduced around the harbour
+        // stage"): kind 9, mask 'A'. Behaves exactly like the wall (IsWall is true for it: no damage, in no goal, fixed) but is drawn
+        // as its own square piece (Blockers/anchor), never joined to its neighbours.
+        public static bool IsAnchor(int kind) => kind == 9;
+        public static bool IsWall(int kind) => kind == 7 || kind == 9;
+        public bool IsWallAt(int x, int y) { var d = InBounds(x, y) ? _board[x, y] : null; return d != null && d.IsStone && d.ShelfPart == 0 && IsWall(d.CrateKind) && !IsAnchor(d.CrateKind); }   // joined-wall drawing only: an anchor block stands alone
         public int CountChests() { int n = 0; for (int x = 0; x < COLS; x++) for (int y = 0; y < ROWS; y++) { var d = _board[x, y]; if (d != null && d.IsStone && d.ShelfPart == 0 && IsChest(d.CrateKind)) n++; } return n; }
         public int CountWalls() { int n = 0; for (int x = 0; x < COLS; x++) for (int y = 0; y < ROWS; y++) if (IsWallAt(x, y)) n++; return n; }
         public static int INK_EVERY = 4, INK_POT_HITS = 2;
@@ -2933,8 +2943,11 @@ namespace WordDrop
         public static bool DUCK_FIXED_COLUMNS = true;
         /// <summary>Columns whose owl is already home (live game only; the nest shows it). Reset when a level places its owls.</summary>
         public static readonly HashSet<int> DuckColsHome = new HashSet<int>();
+        /// <summary>12-01 puzzle levels: the owls' columns are authored (e.g. the two-wide owl strip); null = spread evenly.</summary>
+        public static int[] DuckColsFixed;
         public static List<int> DuckHomeColumns(int owls)
         {
+            if (DuckColsFixed != null && DuckColsFixed.Length > 0) { var f = new List<int>(); foreach (int fc in DuckColsFixed) if (f.Count < owls && fc >= 0 && fc < COLS && !IsVoid(fc, 0) && !f.Contains(fc)) f.Add(fc); return f; }
             var l = new List<int>(); int n = Mathf.Clamp(owls, 0, COLS);
             for (int i = 0; i < n; i++)
             {
@@ -4857,6 +4870,10 @@ namespace WordDrop
                     for (int x = 0; x < W; x++)
                     {
                         if (!Free(x, y) || !(SLIDE_ONE_PER_SHAFT ? (UnderFixed(x, y) || (SLIDE_PAST_SEALED && BlockedAbove(x, y) && NoSourceAbove(x, y))) : BlockedAbove(x, y))) continue;
+                        // 12-01 owl strip (Spencer's screenshot: "the owl changed lanes into a different owl's column"): a gap under a crate
+                        // pulled the piece on its upper corner - the other column's owl, or a letter that then sat under an owl for good.
+                        // Authored owl columns take nothing sideways; a gap under a crate there waits for the crate above to break.
+                        if (DuckColsFixed != null && System.Array.IndexOf(DuckColsFixed, x) >= 0) continue;
                         int first = ((x + y) & 1) == 0 ? -1 : 1;
                         for (int k = 0; k < 2; k++)
                         {
@@ -4892,6 +4909,12 @@ namespace WordDrop
         public static bool CASCADE_LIFT_AFTER_SPECIAL = false;   // 2026-10-23: false = the cap holds even after a special fired
         public static bool CASCADE_HOLD_SPECIAL_WORDS = true;    // 2026-10-23: a falling word through a power-up is held, never fires it
         public static int  CascadeFreeThisMove, CascadeWordsHeld;
+        // 12-01 (Spencer on the QUIZ level: "have the same kind of bump effect when a word has been made when the Q slides into place
+        // ... this should be universal in all levels"): a word that FALLING letters complete is still held for a swipe, but its
+        // tiles now give the same small bump + sound as a word a swap forms. The engine only lists them here; HandManager plays the
+        // bump once the board is still (visual only - nothing about what the word is worth or costs changes). false = silent, as before.
+        public static bool FALL_WORD_BUMP = true;
+        public static readonly List<(string word, List<Vector2Int> cells)> HeldFallWords = new List<(string, List<Vector2Int>)>();
         public static bool SpecialFiredThisMove;
         /// <summary>Call when the PLAYER commits a move (swap / swipe / bot swap): resets the per-move cascade budget.</summary>
         public static void BeginPlayerMove() { CascadeFreeThisMove = 0; SpecialFiredThisMove = false; AirplanePending = false; if (!Simulating) PlaythroughStats.MoveCommitted(); }
@@ -4903,6 +4926,7 @@ namespace WordDrop
             if (gravityMoves != null) foreach (var kv in gravityMoves) if (InBounds(kv.Value.x, kv.Value.y) && _board[kv.Value.x, kv.Value.y] != null && set.Add(kv.Value)) seeds.Add(kv.Value);
             foreach (var c in LastRefillCells) if (InBounds(c.x, c.y) && _board[c.x, c.y] != null && set.Add(c)) seeds.Add(c);
         }
+        public static int  THIN_BOARD_LETTERS = 36, THIN_BOARD_EXTRA = 2;   // see FillTopsInData
         public static int  FULL_REFILL_SMART      = 2;    // smart (one swap from a common word) letters per refill
         public static int  RefillGoldPending;             // a big play's reward: this many of the next refill's smart letters land gold
 
@@ -4952,6 +4976,17 @@ namespace WordDrop
             // GOAL-AIMED (2026-10-23): with few goal pieces left, the smart letters go to the columns holding them first (they
             // land nearest the pieces). Organic — only letters that are falling in anyway. Weak when a piece sits low on the board.
             int smartWant = FULL_REFILL_SMART;
+            // 11-30 THIN BOARDS (Spencer's playthrough of 27-36: every "out of words" shuffle came on a low-letter level - 21 to 35
+            // letters - and those are the levels he likes best). When the board holds fewer than THIN_BOARD_LETTERS usable letters,
+            // more of each refill is chosen to sit one swap from a common word. 0 extra = the old behaviour.
+            int thinExtra = 0;
+            if (THIN_BOARD_EXTRA > 0 && FullBoardActive)
+            {
+                int usable = cells.Count;
+                for (int x = 0; x < COLS; x++) for (int y = 0; y < ROWS; y++)
+                { var d = _board[x, y]; if (d != null && !d.IsStone && !d.IsDropTarget && !d.IsFrozen && !d.Inked && d.Letter != '\0') usable++; }
+                if (usable < THIN_BOARD_LETTERS) { thinExtra = usable < THIN_BOARD_LETTERS - 10 ? THIN_BOARD_EXTRA + 1 : THIN_BOARD_EXTRA; smartWant += thinExtra; }
+            }
             if (ENDGAME_REFILL_AIM && FullBoardActive && GoalPiecesLeft() is int gpl && gpl > 0 && gpl <= ENDGAME_PIECES)
             {
                 var goalCols = new HashSet<int>();
@@ -4965,7 +5000,7 @@ namespace WordDrop
                 int tried = 0;
                 foreach (var p in order)
                 {
-                    if (smart >= Mathf.Max(smartWant, wantGold) || tried++ >= 10) break;   // cap the search (phones)
+                    if (smart >= Mathf.Max(smartWant, wantGold) || tried++ >= 10 + thinExtra * 4) break;   // cap the search (phones)
                     char was = g[p.x, p.y];
                     if (FindSmartRainLetter(g, mv, p.x, p.y, out char L, out string w) && !FormsWordAt(g, p.x, p.y))
                     {
@@ -5807,6 +5842,16 @@ namespace WordDrop
         public static bool ENDGAME_RESCUE_ON = false;  // off with STALE_RESCUE_ON (visible letter change) — 2026-10-23
         public static int  ENDGAME_PIECES = 3;
         public static bool ENDGAME_AIRPLANE = true;
+        // 12-01 (Spencer: "can you still be able to roll rockets even if no common goal piece can touch cause i feel like i literally
+        // never get rockets at all"): the 10-30 rule turned every rocket / bomb earned while no common word could reach a goal into a
+        // tome - on blocker-heavy boards that is 40-90% of turns, so he almost never saw a rocket. false = an earned rocket stays a
+        // rocket; the last-three-pieces conversion (ENDGAME_PIECES) is unchanged. A level can still ask for it (PuzzleStrandedTomes:
+        // Key Letter, whose column only tomes and aimed row rockets reach).
+        public static bool STRANDED_AIRPLANE = false;
+        /// <summary>12-01 (Spencer, a minute later: "maybe make it like a 50/50"): with STRANDED_AIRPLANE off, every Nth power-up earned
+        /// while the goal is out of reach still becomes a tome. 2 = they alternate: rocket, tome, rocket, tome. 0 = never.</summary>
+        public static int STRANDED_EVERY = 2; private static int s_strandedSeen;
+        public static bool PuzzleStrandedTomes;
         public static bool ENDGAME_REFILL_AIM = true;   // refill smart letters prefer the goal pieces' columns once few remain
         /// <summary>Goal pieces still to collect across every goal (0 = none / score level).</summary>
         public static int GoalPiecesLeft()
@@ -7677,6 +7722,7 @@ namespace WordDrop
                         if (!hasSpecial) continue;
                         string hk = newWords[i].Word + "|" + newWords[i].CellKey;
                         _scoredWordKeys.Add(hk); _riseSeededKeys.Add(hk); CascadeWordsHeld++;
+                        if (!Simulating && FALL_WORD_BUMP) HeldFallWords.Add((newWords[i].Word, new List<Vector2Int>(newWords[i].Cells)));
                         WDLog.Log($"[CascadeCap] held '{newWords[i].Word}' — a falling word through a power-up doesn't set it off");
                         newWords.RemoveAt(i);
                     }
@@ -7692,6 +7738,7 @@ namespace WordDrop
                     string key = newWords[i].Word + "|" + newWords[i].CellKey;
                     _scoredWordKeys.Add(key); _riseSeededKeys.Add(key);   // held: no auto-pop; a swipe may still claim it
                     CascadeWordsHeld++;
+                    if (!Simulating && FALL_WORD_BUMP) HeldFallWords.Add((newWords[i].Word, new List<Vector2Int>(newWords[i].Cells)));
                     WDLog.Log($"[CascadeCap] held '{newWords[i].Word}' on the board (free words this move: {CascadeFreeThisMove})");
                     newWords.RemoveAt(i);
                 }
@@ -8767,7 +8814,7 @@ namespace WordDrop
                 // rocket or bomb becomes an AIRPLANE — it flies to a remaining piece by itself (RM's propeller is its endgame tool).
                 // Discos stay discos. Replaces the visible re-letter rescue.
                 if (ENDGAME_AIRPLANE && !PuzzleEarnedOnly && LevelRules.RescueThisLevel && SurvivalManager.FullBoardActive && specialKind != SPECIAL_NONE && specialKind != SPECIAL_DISCO && specialKind != SPECIAL_AIRPLANE
-                    && !HandManager.BonusBlastRunning && GoalPiecesLeft() is int gl && gl > 0 && (gl <= ENDGAME_PIECES || goalDeadSwap))
+                    && !HandManager.BonusBlastRunning && GoalPiecesLeft() is int gl && gl > 0 && (gl <= ENDGAME_PIECES || (goalDeadSwap && (STRANDED_AIRPLANE || PuzzleStrandedTomes || (STRANDED_EVERY > 0 && ++s_strandedSeen % STRANDED_EVERY == 0)))))
                 {
                     if (!Simulating) WDLog.Log($"[Special] {(goalDeadSwap ? "goal stranded" : "endgame")} ({gl} goal piece(s) left): {SpecialName(specialKind)} from '{pw.Word}' becomes an AIRPLANE");
                     specialKind = SPECIAL_AIRPLANE;
@@ -8781,6 +8828,18 @@ namespace WordDrop
                         if (sd == null || sd.IsFrozen || sd.IsDropTarget || sd.SpecialKind != SPECIAL_NONE || specialSurvivors.Contains(sc)) continue;
                         specialKind = SPECIAL_AIRPLANE; specialAt = sc; AirplanePending = false; break;
                     }
+                // 12-01 PUZZLE LEVELS WITH THE GOAL WALLED OFF (owl strip: bots x60 - casual median 61 moves, no word could touch the
+                // goal on 92% of turns; Spencer: "might need to be made easier or more word opportunities seeded"). On a level that sets
+                // PuzzleTomeLen, every word of that length with no power-up of its own leaves a flying tome while goal pieces remain.
+                if (specialKind == SPECIAL_NONE && PuzzleTomeLen > 0 && SpecialTilesActive && !firesSpecial && pw.Word != null && pw.Cells != null
+                    && pw.Word.Length >= PuzzleTomeLen && !HandManager.BonusBlastRunning && GoalPiecesLeft() > 0)
+                {
+                    bool Ok(Vector2Int q) { if (!InBounds(q.x, q.y)) return false; var qd = _board[q.x, q.y]; return qd != null && !qd.IsFrozen && !qd.IsDropTarget && qd.SpecialKind == SPECIAL_NONE && !specialSurvivors.Contains(q); }
+                    if (LastSwapCells != null) foreach (var sc in LastSwapCells) if (specialAt.x < 0 && pw.Cells.Contains(sc) && Ok(sc)) specialAt = sc;
+                    if (specialAt.x < 0 && Ok(pw.Cells[pw.Cells.Count / 2])) specialAt = pw.Cells[pw.Cells.Count / 2];
+                    if (specialAt.x < 0) foreach (var q in pw.Cells) if (specialAt.x < 0 && Ok(q)) specialAt = q;
+                    if (specialAt.x >= 0) { specialKind = SPECIAL_AIRPLANE; if (!Simulating) WDLog.Log($"[Special] puzzle level: '{pw.Word}' leaves a tome"); }
+                }
                 if (onlySpecialFor != int.MinValue && pw.Id != onlySpecialFor && specialKind != SPECIAL_NONE)
                 {
                     if (!Simulating) WDLog.Log($"[Special] {(onlySpecialFor == int.MinValue + 1 ? "explosion set off a power-up" : "one per explosion")}: '{pw.Word}' would have made {SpecialName(specialKind)} - skipped");

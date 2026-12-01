@@ -66,6 +66,9 @@ namespace WordDrop
         public int    ChestLock;      // 11-30 puzzle: the chest only opens to a touching word of this many letters or more
         public int    LettersPerCrate;   // 11-30 puzzle: the board only gets new letters when a crate breaks - this many each (0 = normal refills)
         public bool   NoPowerUps;     // 11-30 puzzle levels: no power-ups are born on this level
+        public int    TomeLen;        // 12-01 puzzle levels: every word of this many letters or more leaves a flying tome (0 = normal rules)
+        public bool   StrandedTomes;  // 12-01: on this level a rocket / bomb earned while no word can reach the goal still becomes a tome (the old rule)
+        public string OwlCols;        // 12-01 puzzle levels: the columns the owls (and their nests) use, e.g. "0,1"; null = spread evenly
         public string DeadRefill;     // 11-30 puzzle levels: columns that refill with dead consonants only, e.g. "0"
         public string NoRefill;       // 11-30 puzzle levels: columns that never refill, e.g. "0" or "0,6"; "all" = the board never refills
         public string Shape;          // board shape (RulesEngine.SHAPES name: octagon, funnel, notches, split, sidenotch, hole, legs); null = rectangle (2026-10-28)
@@ -499,6 +502,10 @@ namespace WordDrop
                 FillRows = fillRows, Density = density, Crates = crates, CollectLetter = collect, CollectCount = collectN, Gems = gems, Theme = theme, ThemeCount = themeN, Ducks = ducks,
                 Moves = moves, Bonus = bonus, Teach = teach, CrateLayout = crateLayout, IceLayout = iceLayout, Grass = grass, GrassSeeds = grassSeeds, GrassLayout = grassLayout, Shape = shape, CrateHits = crateHits, ShelfBooks = shelfBooks, ShelfStyle = shelfStyle, Safes = safes, CrateSkin = crateSkin, Spots = spots, SafeHits = safeHits, StartTnt = startTnt, SafeSkin = safeSkin };
 
+        /// <summary>12-01: the puzzle-level fields Make has no parameter for.</summary>
+        private static LevelRules With(LevelRules r, string letters = null, string deadRefill = null, string owlCols = null, int tomeLen = 0, bool strandedTomes = false)
+        { r.Letters = letters; r.DeadRefill = deadRefill; r.OwlCols = owlCols; r.TomeLen = tomeLen; r.StrandedTomes = strandedTomes; return r; }
+
         /// <summary>The authored opening. One named twist per stage — that is what makes a level
         /// feel designed instead of a number going up. Keep each stage to ONE new idea.</summary>
         private static readonly LevelRules[] TABLE_OLD = {
@@ -609,6 +616,19 @@ namespace WordDrop
             /* 38 */ Make("Cold Feathers",   ducks:3, ice:4, iceLayout:"spread", moves:38, shape:"funnel"),   // owls + ice on the funnel (held back since 11-24)
             /* 39 */ Make("The Keep",        safes:1, spots:"2,4", crates:12, crateLayout:"@......./......./.####../.#..#../.#..#../.####../......./......./.......", crateHits:"2", moves:44),   // HARD. 11-26 Spencer picked mock A: the safe mid-board with 12 crates all the way round it (was: safe on the floor, a crate ring round a letter, ice). Ice goal dropped: break in, crack the safe.
             /* 40 */ Make("Harvest",         grass:21, grassLayout:"wall", gems:6, crates:5, crateLayout:"lid", crateHits:"1,2", moves:46, shape:"octagon"),   // chapter finale: lawn + gems + crates
+            // 12-01 BATCH 1 (plan to 100: batches of ten built from the families Spencer has approved; he plays the batch and gives one
+            // word each; order comes later from his ledger). Every layout was checked for squares that can never refill; the only ones
+            // are the four floor squares under 41's long shelf (his call: long shelves are a keeper). Move budgets are bot-set below.
+            /* 41 */ Make("Reading Room", crates:8,  crateLayout:"@......./.rg.yr./.WW.WW./......./......./......./y.r.g.y/WWW.WWW/.......", moves:32, shape:"shelffoot", startTnt:2),   // shelves, mixed: open pair high, long pair on the floor
+            /* 42 */ Make("Deep Dig",     crates:28, crateLayout:"@......./......./......./......./eeeeeee/#######/.#####./.##s##./.##G##.", moves:48, shape:"funnel", startTnt:3),   // dig: eggs, then crates, a stone over the chest
+            /* 43 */ Make("Rockfall",     crates:21, crateLayout:"@......./......./......./......e/.....ee/....ee#/...ee##/..ees##/.ees###", moves:44, startTnt:2),   // landslide family: eggs over stone over crates
+            /* 44 */ Make("Tower Bridge", crates:24, crateLayout:"@......./......./......./......./......./......./eee.eee/eee.eee/###.###", moves:40, shape:"bridge", startTnt:2),   // towers: eggs over crates, stone feet
+            /* 45 */ Make("Top Shelf",    safes:1, spots:"2,7", safeHits:4, crates:29, crateLayout:"@ee..eee/ee..eee/eeeeeee/......./......./......./#.....#/##...##/###.###", moves:38, startTnt:2),   // 12-01 v2 (Spencer on v1, a safe on the floor in a crate ring: "very samey and boring"): the safe hangs at the TOP among eggs that sink as letters clear; crate steps in the bottom corners
+            /* 46 */ Make("Ink Wells",    crates:24, crateLayout:"@......./......./##...##/i#...#i/##...##/......./......./.eeeee./eeeeeee", moves:50, startTnt:2),   // ink: a pot boxed in on each side, eggs on the floor
+            /* 47 */ Make("Egg Drop",     crates:21, crateLayout:"@eeeeeee/eeeeeee/eeeeeee/......./......./......./......./......./.......", moves:34, shape:"funnel", startTnt:2),   // falling eggs: a ceiling of eggs that sinks as letters clear
+            /* 48 */ With(Make("Key Letter",  ice:3, crates:3, crateLayout:"@......./......./......./......./......./......./#....../#....../#......", crateHits:"1", moves:18, shape:"keycol2", startTnt:-1), letters:"D....../V....../X....../W....../K....../Q....../......./......./.uiz...", deadRefill:"0", strandedTomes:true),   // QUIZ: the Q comes down three crates to the frozen U I Z
+            /* 49 */ With(Make("Owl Perch",   ducks:2, crates:7, crateLayout:"@......./......./......./......./......./.....#./.....##/.....##/.....##", crateHits:"1", moves:18, shape:"owlcol_r", startTnt:-1), letters:"......./.....WP/.....EI/.....NR/.....GC/......H/......./......./.......", owlCols:"5,6", tomeLen:4),   // owl strip on the right: swap E and I for WING + PERCH
+            /* 50 */ Make("Grand Library", crates:20, crateLayout:"@......./.r.g.y./.W.W.W./......./......./......./eeeeeee/###G###/sssssss", moves:40, startTnt:3),   // finale: shelves above, eggs, crates round the chest, a stone floor
         };
 
         /// <summary>BLAST-LIMIT PROTOTYPE switch (2026-10-20). True = each level gives a fixed number
@@ -675,6 +695,10 @@ namespace WordDrop
             else if (!string.IsNullOrEmpty(r.NoRefill)) foreach (var t in r.NoRefill.Split(',')) if (int.TryParse(t, out int c)) RulesEngine.NoRefillCols.Add(c);
             RulesEngine.RefillPerCrate = r.LettersPerCrate; RulesEngine.RefillBudget = 0; RulesEngine.ChestIsGoal = r.ChestGoal;
             RulesEngine.DeadRefillCols.Clear();
+            RulesEngine.DuckColsFixed = null;
+            RulesEngine.PuzzleTomeLen = r.TomeLen;
+            RulesEngine.PuzzleStrandedTomes = r.StrandedTomes;
+            if (!string.IsNullOrEmpty(r.OwlCols)) { var oc = new System.Collections.Generic.List<int>(); foreach (var t in r.OwlCols.Split(',')) if (int.TryParse(t, out int o)) oc.Add(o); RulesEngine.DuckColsFixed = oc.ToArray(); }
             if (!string.IsNullOrEmpty(r.DeadRefill)) foreach (var t in r.DeadRefill.Split(',')) if (int.TryParse(t, out int c2)) RulesEngine.DeadRefillCols.Add(c2);
         }
         public static int MovesForRules(int stage, LevelRules r)
@@ -717,20 +741,20 @@ namespace WordDrop
         // (a draft row) from the moment the game loads, so it is there however level 37 is reached - the FX menu button, the level
         // jump, or the map. His first try jumped to 37 without the button and got the old 'Bookends'. Remove before a tester build.
         public const int WORKBENCH_LEVEL = 37;
-        public static int WorkbenchPuzzle = 4;   // 11-30: puzzle 3 (lettered crates) DROPPED - Spencer read the stamped crates as letter tiles and tried to spell POST through the P crate   // which puzzle level 37 starts as (FX Test Menu buttons switch it). 11-30: puzzle 2 DROPPED by Spencer, back to Key Letter
+        public static int WorkbenchPuzzle = 9;   // 12-01: Owl Strip under test (was 4)   // 11-30: puzzle 3 (lettered crates) DROPPED - Spencer read the stamped crates as letter tiles and tried to spell POST through the P crate   // which puzzle level 37 starts as (FX Test Menu buttons switch it). 11-30: puzzle 2 DROPPED by Spencer, back to Key Letter
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void InstallWorkbench() { if (WorkbenchPuzzle > 0) InstallPuzzle(WorkbenchPuzzle); }
         public static void InstallPuzzle(int n)
         {
             var row = TABLE[WORKBENCH_LEVEL - 1];
             row.Grass = 0; row.Crates = 0; row.CrateLayout = null; row.CrateHits = null; row.Safes = 0; row.ShelfBooks = 0; row.Gems = 0; row.Ducks = 0; row.Spots = null; row.IceCount = 0; row.IceLayout = null; row.Shape = null;
-            row.Letters = null; row.NoRefill = null; row.DeadRefill = null; row.NoPowerUps = false; row.EarnedOnly = false; row.LettersPerCrate = 0; row.CrateLetters = null; row.ChestLock = 0; row.ChestGoal = false; row.StartTnt = 0;
+            row.Letters = null; row.NoRefill = null; row.DeadRefill = null; row.NoPowerUps = false; row.EarnedOnly = false; row.LettersPerCrate = 0; row.CrateLetters = null; row.ChestLock = 0; row.ChestGoal = false; row.StartTnt = 0; row.OwlCols = null; row.SafeHits = 0; row.TomeLen = 0; row.StrandedTomes = false;
             if (n == 1)
             {   // KEY LETTER v2 (Spencer after v1: the column must not spell anything; "chip away one layer at a time maybe through rockets
                 // ... stacked crates with one letter that makes the word"). The key F stands on three crates in a column the board cannot
                 // touch. A rocket fired by a word clears its whole row, crate included, so each layer needs a rocket (a 5+ letter word)
                 // set off on that row. When F reaches the floor it sits beside the frozen U Z Z: swipe FUZZ.
-                row.Name = "Key Letter"; row.IceCount = 3; row.Shape = "keycol2"; row.Moves = 14; row.StartTnt = -1; row.DeadRefill = "0"; row.EarnedOnly = false;
+                row.Name = "Key Letter"; row.IceCount = 3; row.Shape = "keycol2"; row.Moves = 14; row.StrandedTomes = true; row.StartTnt = -1; row.DeadRefill = "0"; row.EarnedOnly = false;
                 // TUNING SO FAR (Spencer's plays, 11-30): tomes from every earned power-up + 3 crates + 22 moves = won in 7 ("too easy");
                 // no tomes (aimed rockets only) + 3 crates + 14 moves = 2 crates down after 19 moves, not won after 29 and 3 continues
                 // ("definitely harder" - too hard). Now the middle: tomes back, a taller stack of FOUR crates, 14 moves.
@@ -764,6 +788,37 @@ namespace WordDrop
                 // from refills. A second piece for the pool - level 33 keeps the long shelves Spencer liked.
                 row.Name = "Bookcase (open)"; row.Moves = 36; row.StartTnt = 2; row.Crates = 16;
                 row.CrateLayout = "@......./.rg.yr./.WW.WW./......./.yr.gy./.WW.WW./......./......./.......";
+            }
+            if (n == 7)
+            {   // OWL STRIP (12-01 Spencer, mock A2 + "give them some letters that can make enough words to lower [them] down ... and start
+                // them at the top of the board"): two owls at the top of a two-wide strip the board cannot touch. Under each: letters, then
+                // crates. Words in a two-wide strip can only be spelled DOWN a column, so the letters are one swap from NEST and ROOST
+                // (swap the O and the E). That drops the owls onto the crates; the crates need rockets / tomes from the 4-wide board.
+                row.Name = "Owl Strip"; row.Shape = "owlcol"; row.Ducks = 2; row.OwlCols = "0,1"; row.Moves = 28; row.StartTnt = -1; row.TomeLen = 4;   // 12-01: every word on the board sends a tome at the strip
+                row.Crates = 7; row.CrateHits = "1"; row.CrateLayout = "@......./......./......./......./......./#....../##...../##...../##.....";
+                row.Letters = "......./NR...../OE...../SO...../TS...../.T...../......./......./.......";
+            }
+            if (n == 8)
+            {   // SAFE HALLWAY (12-01 Spencer, from a Royal Kingdom screenshot; he picked mock C): five rows of letters, a two-wide hallway
+                // that starts inside them - two rows of crates with letters on three sides, then two rows of stone, then ONE safe on
+                // the floor. Words in the hallway only fit downwards, so the deep rows lean on rockets and tomes.
+                // The mock's second row was two-hit crates: hits cannot be authored per square yet (CrateHits is a random mix), so plain crates.
+                row.Name = "Safe Hallway"; row.Shape = "hall"; row.Moves = 30; row.StartTnt = -1; row.TomeLen = 4;   // 12-01 bots x60: without it casual median 42 moves (stuck 20 turns on the last 3); with it 22 / p90 29
+                row.Safes = 1; row.Spots = "2,0"; row.SafeHits = 2;
+                row.Crates = 8; row.CrateHits = "1"; row.CrateLayout = "@......./......./......./..##.../..##.../..ss.../..ss.../......./.......";
+            }
+            if (n == 9)
+            {   // TOME CORNERS (12-01 Spencer, from Royal Kingdom's propeller intro level; mock A, then "try just one in each corner"):
+                // a 5x5 letter board with one crate in each far corner that no word can touch. Every word leaves a flying tome
+                // (TomeLen 4) and the tomes fly out to the corners. Columns 0 and 6 hold only the pockets, so they never refill.
+                row.Name = "Tome Corners"; row.Shape = "corners"; row.Moves = 12; row.StartTnt = -1; row.TomeLen = 4; row.NoRefill = "0,6";
+                row.Crates = 4; row.CrateHits = "1"; row.CrateLayout = "@#.....#/......./......./......./......./......./......./......./#.....#";
+            }
+            if (n == 10)
+            {   // ANCHOR BLOCKS, first look (12-01): Spencer's indestructible harbour piece ('A'), five of them standing alone so no
+                // square is cut off from refills, over two rows of eggs and a crate floor.
+                row.Name = "Anchors"; row.Moves = 30; row.StartTnt = 2;
+                row.Crates = 21; row.CrateHits = "1"; row.CrateLayout = "@......./.A...A./......./...A.../......./.A...A./eeeeeee/eeeeeee/#######";
             }
             WorkbenchPuzzle = n; OVERRIDES[WORKBENCH_LEVEL] = row;
         }

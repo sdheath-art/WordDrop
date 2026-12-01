@@ -324,7 +324,7 @@ namespace WordDrop
             if (GUI.Button(new Rect(0, innerY, PANEL_W - 20, BTN_H), "PLAYTEST: streak head start is " + (PlaytestLedger.NoStreakBonus ? "OFF" : "ON") + "  (tap to switch)", _btnStyle))
                 PlaytestLedger.NoStreakBonus = !PlaytestLedger.NoStreakBonus;   // 11-30: takes effect on the next level started
             innerY += BTN_H + GAP;
-            { string[] pz = { "PUZZLE 1: Key Letter", "PUZZLE 2: Last Letters (dropped)", "PUZZLE 3: Lettered Crates (dropped)", "PUZZLE 4: The Vault Shot", "PUZZLE 5: Long-word Lock", "PIECE 6: Bookcase (open shelves)" };
+            { string[] pz = { "PUZZLE 1: Key Letter", "PUZZLE 2: Last Letters (dropped)", "PUZZLE 3: Lettered Crates (dropped)", "PUZZLE 4: The Vault Shot", "PUZZLE 5: Long-word Lock", "PIECE 6: Bookcase (open shelves)", "PUZZLE 7: Owl Strip", "PUZZLE 8: Safe Hallway", "PUZZLE 9: Tome Corners", "PIECE 10: Anchor blocks" };
               for (int pi = 0; pi < pz.Length; pi++)
               {
                   if (GUI.Button(new Rect(0, innerY, PANEL_W - 20, BTN_H), pz[pi] + (LevelRules.WorkbenchPuzzle == pi + 1 ? "  <" : ""), _btnStyle))

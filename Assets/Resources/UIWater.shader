@@ -95,12 +95,20 @@ Shader "UI/Water"
                 // blue-white rather than white). sh = 1 at the stone .. 0 about 11 px out.
                 float sh = D(mk2.g);
                 float2 fq = float2(uv.x, uv.y * _Aspect);
-                float n1 = D(tex2D(_CrestTex, fq * 7.0 + float2(_Time.y * 0.020, _Time.y * 0.012)).g);          // how thick, here
-                float n2 = D(tex2D(_CrestTex, fq * 11.0 + float2(-_Time.y * 0.027, _Time.y * 0.016) + 0.37).g); // is there foam, here
-                float thick = 0.10 + 0.50 * n1 * n1 + 0.06 * sin(_Time.y * _FoamSpeed + sw * 6.0);
+                // 11-30 v4 (Spencer: "the foam should have some movement should it not?"): v3 only drifted very slowly and read as still.
+                // Now the line LAPS - it swells out from the stone and draws back, a little out of step along the wall - and each
+                // lap throws a thin wash that slides outward and fades.
+                float n1 = D(tex2D(_CrestTex, fq * 7.0 + float2(_Time.y * 0.050, _Time.y * 0.030)).g);          // how thick, here
+                float n2 = D(tex2D(_CrestTex, fq * 11.0 + float2(-_Time.y * 0.060, _Time.y * 0.036) + 0.37).g); // is there foam, here
+                float lapPh = _Time.y * _FoamSpeed * 1.9 + n1 * 9.0 + sw * 5.0;
+                float lap = 0.5 + 0.5 * sin(lapPh);
+                float thick = 0.10 + 0.34 * n1 * n1 + 0.34 * lap * lap;
                 float body = smoothstep(1.0 - thick, 1.0 - thick * 0.25, sh);                                   // soft lower edge, full at the stone
                 float there = 0.30 + 0.70 * smoothstep(0.30, 0.52, n2);
-                float foam = saturate(body * there) * step(0.02, sh);
+                float wp = frac(lapPh / 6.2832 + 0.25);                                                         // one wash per lap, leaving as the line draws back
+                float wq = (sh - (0.72 - 0.62 * wp)) / 0.10;
+                float wash = exp(-wq * wq) * (1.0 - wp) * (1.0 - wp) * 0.55;
+                float foam = saturate(body * there + wash * there) * step(0.02, sh);
                 col.rgb = lerp(col.rgb, fixed3(0.80, 0.94, 1.0), foam * _Foam);
                 // WATERFALLS: long thin streaks of light running DOWN (the screen's own clock, not the sea's slow one)
                 float ft = _Time.y;

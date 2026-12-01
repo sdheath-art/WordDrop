@@ -444,7 +444,7 @@ namespace WordDrop
         public static void ApplyWallVisual(Tile t, RulesCellData c)
         {
             if (t == null) return; var rules = RulesEngine.Instance;
-            if (c == null || rules == null || !c.IsStone || !RulesEngine.IsWall(c.CrateKind)) { t.SetWallMask(-1); return; }
+            if (c == null || rules == null || !c.IsStone || !RulesEngine.IsWall(c.CrateKind) || RulesEngine.IsAnchor(c.CrateKind)) { t.SetWallMask(-1); return; }
             int x = c.Col, y = c.Row, m = 0;
             if (rules.IsWallAt(x, y + 1)) m |= 1; if (rules.IsWallAt(x, y - 1)) m |= 2; if (rules.IsWallAt(x - 1, y)) m |= 4; if (rules.IsWallAt(x + 1, y)) m |= 8;
             if (rules.IsWallAt(x - 1, y + 1)) m |= 16; if (rules.IsWallAt(x + 1, y + 1)) m |= 32; if (rules.IsWallAt(x - 1, y - 1)) m |= 64; if (rules.IsWallAt(x + 1, y - 1)) m |= 128;

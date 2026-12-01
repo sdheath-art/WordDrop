@@ -1100,6 +1100,7 @@ namespace WordDrop
         private void Update()
         {
             TickWaiting();   // swipe-to-claim prototype: glow on words waiting for a swipe
+            TickFallBumps();
             if (_grid == null) return;
 
             // 2026-06-04 Spencer: live wild-shadow tuning — push the Inspector values to
@@ -2107,6 +2108,28 @@ namespace WordDrop
                 WDLog.Log($"[Claim] '{m.Word}' formed - waiting for a swipe ({_waiting.Count} waiting)");
             }
             HapticsManager.Light(); GameAudio.Instance?.PlayTilePrimed();
+        }
+        /// <summary>12-01: the bump for words that falling letters completed (RulesEngine.HeldFallWords). Waits until the board is
+        /// still, then punches the word's tiles if they still spell it. Visual + sound only.</summary>
+        private void TickFallBumps()
+        {
+            var held = RulesEngine.HeldFallWords; if (held.Count == 0) return;
+            var grid = GridManager.Instance;
+            if (grid == null || !RulesEngine.FALL_WORD_BUMP || SurvivalManager.AwaitingNextLevel || BonusBlastRunning) { held.Clear(); return; }
+            if (!IsInteractable || IsResolvingChain || grid.AnyTileFalling()) return;
+            bool any = false;
+            foreach (var (word, cells) in held)
+            {
+                var tiles = new List<Tile>(); var sb = new System.Text.StringBuilder(); bool ok = true;
+                foreach (var c in cells) { var t = grid.GetTile(c.x, c.y); if (t == null) { ok = false; break; } tiles.Add(t); sb.Append(t.Letter); }
+                string got = sb.ToString(); char[] rv = got.ToCharArray(); System.Array.Reverse(rv);
+                if (!ok || (!string.Equals(got, word, System.StringComparison.OrdinalIgnoreCase) && !string.Equals(new string(rv), word, System.StringComparison.OrdinalIgnoreCase))) continue;
+                foreach (var t in tiles) t.transform.DOPunchScale(Vector3.one * 0.08f, 0.2f, 4, 0.5f);
+                WDLog.Log($"[Claim] '{word}' formed by falling letters - bump (it waits for a swipe)");
+                any = true;
+            }
+            held.Clear();
+            if (any) { HapticsManager.Light(); GameAudio.Instance?.PlayTilePrimed(); }
         }
         private bool WaitingStillThere(WaitingWord w, GridManager grid)
         {

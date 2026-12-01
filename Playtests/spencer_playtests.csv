@@ -47,3 +47,40 @@ when,level,name,design,result,moves_used,moves_budget,continues,seconds,streak,s
 2026-11-30 14:11:10,2,Gem Swipe,788f3b60,out_of_moves,32,32,0,109,17,off
 2026-11-30 14:11:16,2,Gem Swipe,788f3b60,won,33,32,1,115,17,off
 2026-11-30 14:15:23,3,Rocket,9b058225,won,16,39,0,158,0,off
+2026-11-30 14:19:23,4,Bomb,86be3891,won,18,39,0,229,1,off
+2026-11-30 14:24:16,5,Royal Orb,ec7b2363,won,18,33,0,286,2,off
+2026-11-30 14:29:39,6,Crate Yard,4647028e,won,10,35,0,127,0,off
+2026-12-01 06:46:35,37,Owl Strip,c72b7865,out_of_moves,20,20,0,153,2,off
+2026-12-01 06:47:03,37,Owl Strip,c72b7865,out_of_moves,25,20,1,181,2,off
+2026-12-01 06:47:55,37,Owl Strip,c72b7865,out_of_moves,30,20,2,234,2,off
+2026-12-01 07:02:12,37,Safe Hallway,e8ea5c40,out_of_moves,30,30,0,143,0,off
+2026-12-01 07:03:21,37,Safe Hallway,e8ea5c40,out_of_moves,35,30,1,212,0,off
+2026-12-01 07:04:15,37,Safe Hallway,e8ea5c40,out_of_moves,40,30,2,266,0,off
+2026-12-01 07:04:28,37,Safe Hallway,e8ea5c40,won,43,30,3,279,0,off
+2026-12-01 07:43:37,41,Reading Room,f3c54715,won,21,40,0,193,1,off
+2026-12-01 07:48:00,42,Deep Dig,1b32343b,out_of_moves,40,40,0,252,2,off
+2026-12-01 07:48:39,42,Deep Dig,1b32343b,won,45,40,1,291,2,off
+2026-12-01 07:53:48,43,Rockfall,56b48dac,out_of_moves,38,38,0,289,3,off
+2026-12-01 07:54:35,43,Rockfall,56b48dac,out_of_moves,43,38,1,337,3,off
+2026-12-01 07:54:56,43,Rockfall,56b48dac,won,45,38,2,357,3,off
+2026-12-01 07:59:23,44,Tower Bridge,ed3550e0,won,37,38,0,187,4,off
+2026-12-01 08:05:21,45,Safe House,4ade4e59,won,19,40,0,176,5,off
+2026-12-01 08:11:33,46,Ink Wells,fb517dee,out_of_moves,42,42,0,268,6,off
+2026-12-01 08:12:22,46,Ink Wells,fb517dee,out_of_moves,47,42,1,317,6,off
+2026-12-01 08:12:59,46,Ink Wells,fb517dee,out_of_moves,52,42,2,354,6,off
+2026-12-01 08:14:33,46,Ink Wells,fb517dee,out_of_moves,57,42,3,448,6,off
+2026-12-01 08:14:50,46,Ink Wells,fb517dee,won,61,42,4,465,6,off
+2026-12-01 08:18:07,47,Egg Drop,7924b4be,out_of_moves,30,30,0,133,7,off
+2026-12-01 08:18:28,47,Egg Drop,7924b4be,won,32,30,1,153,7,off
+2026-12-01 08:24:03,48,Key Letter,0d880eec,out_of_moves,18,18,0,306,8,off
+2026-12-01 08:24:15,48,Key Letter,0d880eec,out_of_moves,23,18,1,318,8,off
+2026-12-01 08:24:47,48,Key Letter,0d880eec,out_of_moves,28,18,2,350,8,off
+2026-12-01 08:27:20,48,Key Letter,0d880eec,won,16,18,0,147,0,off
+2026-12-01 08:29:58,49,Owl Perch,dbe625c6,won,11,28,0,68,1,off
+2026-12-01 08:38:27,50,Grand Library,94e1c3c5,won,35,46,0,499,2,off
+2026-12-01 08:59:23,1,First Gems,53c3679c,won,6,27,0,279,3,off
+2026-12-01 09:00:17,2,Gem Swipe,788f3b60,won,16,32,0,46,4,off
+2026-12-01 09:01:05,3,Rocket,9b058225,won,12,39,0,41,5,off
+2026-12-01 09:01:38,4,Bomb,86be3891,won,8,39,0,25,6,off
+2026-12-01 09:03:03,5,Royal Orb,ec7b2363,won,18,33,0,75,7,off
+2026-12-01 09:03:55,6,Crate Yard,4647028e,won,10,35,0,45,8,off
