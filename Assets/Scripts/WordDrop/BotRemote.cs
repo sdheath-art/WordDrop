@@ -189,6 +189,7 @@ namespace WordDrop
                     if (kv.TryGetValue("watch", out var wv) && wv != "0")
                     {
                         SceneBootstrap.ApplyRoomTest();   // TEMPORARY 12-01 room previews
+                        MechanicSplash.BOT_AUTO_CLOSE = true;   // 12-02: piece cards wait for a tap the bot cannot give
                         var mk = MonkeyTester.Instance;
                         if (mk == null) { log.AppendLine($"{name}: SKIPPED - no MonkeyTester"); continue; }
                         float seconds = 90f, shot = 1.5f; int level = 0;

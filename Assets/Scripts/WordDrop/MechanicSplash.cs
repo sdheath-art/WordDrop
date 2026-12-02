@@ -25,6 +25,30 @@ namespace WordDrop
         public static float AUTO_SECS = 4.2f, MIN_SECS = 0.5f;   // 11-03: 3.4 -> 4.2, one more line to read (the wild note)
         public static float HOLD_FOR_MAP = 0.32f;   // LevelMapPanel.FadeMapOut is 0.30s
         public static readonly string[] KEYS = { "rocket", "bomb", "disco", "airplane" };
+        // 12-02 PIECE CARDS (Spencer: "should we add explanations of all the other pieces to the how to guide?" -> one card the first time
+        // a piece with an INVISIBLE rule appears; wording + mock Screenshots/piece_card_inkpot_MOCK.png approved). Nothing introduced any
+        // piece after level 20. The card is picked from what the LEVEL CONTAINS (not a teach key), so it survives re-ordering the levels.
+        // Crate, egg, stone and piggy bank get no card (a word beside them visibly does something). Dynamite waits on its rule decision.
+        public static bool PIECE_CARDS = true;
+        public static float TITLE_MAX_W = 980f;   // of the 1179-wide card
+        public static bool BOT_AUTO_CLOSE;   // editor test runs only (BotRemote watch): a piece card closes by itself after STATIC_SECS
+        public static readonly string[] PIECE_KEYS = { "owl", "inkpot", "tray", "anchor", "lockchest", "frozenword" };
+        public static bool IsPiece(string key) => System.Array.IndexOf(PIECE_KEYS, key) >= 0;
+        /// <summary>The first piece in this level the player has not been shown yet, or null.</summary>
+        public static string PieceKeyFor(LevelRules r)
+        {
+            if (!PIECE_CARDS) return null;
+            string m = !string.IsNullOrEmpty(r.CrateLayout) && r.CrateLayout[0] == '@' ? r.CrateLayout : "";
+            bool frozen = false; if (!string.IsNullOrEmpty(r.Letters)) foreach (char ch in r.Letters) if (char.IsLower(ch)) { frozen = true; break; }
+            foreach (var k in PIECE_KEYS)
+            {
+                bool has = k == "owl" ? r.Ducks > 0 : k == "inkpot" ? m.IndexOf('i') >= 0 : k == "tray" ? (m.IndexOf('r') >= 0 || m.IndexOf('g') >= 0 || m.IndexOf('y') >= 0)
+                         : k == "anchor" ? m.IndexOf('A') >= 0 : k == "lockchest" ? r.ChestLock > 0 : frozen;
+                if (has && !Done(k)) return k;
+            }
+            return null;
+        }
+        private bool _piece;
         private const string PREF = "splash_";
         private const float RW = 1179f, RH = 2556f;   // reference canvas = the mock's pixels
 
@@ -35,14 +59,15 @@ namespace WordDrop
         private System.Action _onDone; private float _shownAt, _readyAt; private bool _closing, _preview;
 
         public static bool Done(string key) => PlayerPrefs.GetInt(PREF + key, 0) == 1;
-        public static void ResetAll() { foreach (var k in KEYS) PlayerPrefs.DeleteKey(PREF + k); PlayerPrefs.Save(); }
+        public static void ResetAll() { foreach (var k in KEYS) PlayerPrefs.DeleteKey(PREF + k); foreach (var k in PIECE_KEYS) PlayerPrefs.DeleteKey(PREF + k); PlayerPrefs.Save(); }
 
         /// <summary>The splash key this level should show, or null.</summary>
         public static string KeyFor(int levelNum)
         {
             if (!ON || !SurvivalManager.FullBoardActive || !LevelRules.OwnsBoardSeed(levelNum) || LevelMapPanel.IsTutorialLevel(levelNum)) return null;
-            string key = LevelRules.For(LevelMapPanel.RunLevel(levelNum)).Teach;
-            if (string.IsNullOrEmpty(key) || System.Array.IndexOf(KEYS, key) < 0 || Done(key)) return null;
+            var lr = LevelRules.For(LevelMapPanel.RunLevel(levelNum));
+            string key = lr.Teach;
+            if (string.IsNullOrEmpty(key) || System.Array.IndexOf(KEYS, key) < 0 || Done(key)) return PieceKeyFor(lr);
             return key;
         }
 
@@ -63,11 +88,17 @@ namespace WordDrop
         public static bool   SPLASH_EFFECT_LINE = false;
         public static bool   SPLASH_WILD_NOTE = false;     // 11-06 Spencer: "they will probably just learn this" - title + picture only, like RM   // 11-06: "Clears a whole row!" etc. (true brings it back)
         public static string WILD_NOTE = "Counts as ANY letter in a word!";   // 11-03 wild power-ups
-        private struct Recipe { public string title, caption, effect; public string[] rows; public int crossCol; public string special; }
+        private struct Recipe { public string title, caption, effect; public string[] rows; public int crossCol; public string special; public string piece; }
         private static Recipe For(string key)
         {
             switch (key)
             {
+                case "owl":        return new Recipe { title = "Owl",          caption = "Clear the letters under it",          effect = "Bring it down to the bottom!", rows = new string[0], crossCol = -1, piece = key };
+                case "inkpot":     return new Recipe { title = "Ink Pot",      caption = "Hit it twice with words",             effect = "It spills ink on nearby letters until it breaks!", rows = new string[0], crossCol = -1, piece = key };
+                case "tray":       return new Recipe { title = "Book Tray",    caption = "Make words beside it",                effect = "Each word knocks off one book!", rows = new string[0], crossCol = -1, piece = key };
+                case "anchor":     return new Recipe { title = "Anchor",       caption = "You can't break it",                  effect = "Work around it!", rows = new string[0], crossCol = -1, piece = key };
+                case "lockchest":  return new Recipe { title = "Locked Chest", caption = "Make a word that long beside it",     effect = "The number is how many letters you need!", rows = new string[0], crossCol = -1, piece = key };
+                case "frozenword": return new Recipe { title = "Frozen Word",  caption = "Use every frozen letter in one word", effect = "Only the whole word melts them!", rows = new string[0], crossCol = -1, piece = key };
                 case "bomb":     return new Recipe { title = "Bomb",     caption = "Cross two words",        effect = "Blasts the tiles around it!", rows = new[] { "BEAR" }, crossCol = 1, special = "special_bomb" };
                 case "disco":    return new Recipe { title = "Royal Orb",    caption = "Make a 6-letter word",   effect = "Clears every tile of one letter!", rows = new[] { "PLANET" }, crossCol = -1, special = "special_disco" };
                 case "airplane": return new Recipe { title = "Flying Tome",   /* 11-06 Spencer: "its no longer airplane" -> "lets call it flying tome" */ caption = "Make two words in one move", effect = "Flies to a goal and hits it!", rows = new[] { "FISH", "BIRD" }   /* 11-25: was CAT / DOG - three letters, which the game does not accept */, crossCol = -1, special = "special_airplane" };
@@ -117,6 +148,22 @@ namespace WordDrop
             TMP_Text cap = null;
             if (CAPTION) { cap = Text("Caption", r.caption, 60f, 0.36f, 1000f, 100f); HUDManager.ApplyRecipeCount(cap, HUDManager.HUD_INK, HUDManager.D_STROKE, HUDManager.D_DROP); }
 
+            _piece = r.piece != null;
+            if (_piece)
+            {   // 12-02 PIECE CARD: the name, one line and a PICTURE that does the teaching; it waits for a tap (there is a rule to read)
+                // 12-02 (Spencer, watching the first run: "the lettering is being cut off by the sides of the screen" - "Locked Chest" and
+                // "Frozen Word" ran past both edges): a long name is scaled down to fit inside the screen with a margin.
+                { var tmpT = titleRT.GetComponent<TMP_Text>(); if (tmpT != null) { tmpT.ForceMeshUpdate(); float tw = tmpT.preferredWidth; if (tw > TITLE_MAX_W) titleRT.localScale = Vector3.one * (TITLE_MAX_W / tw); } }
+                PiecePicture(r.piece, RH * 0.50f);
+                var ph = Text("TapHint", "Tap to Continue", 62f, 0.80f, 900f, 100f); HUDManager.ApplyRecipeCount(ph, HUDManager.HUD_INK, HUDManager.D_STROKE, HUDManager.D_DROP);
+                if (cap != null) cap.alpha = 1f;
+                DOTween.Sequence().SetUpdate(true).SetLink(cgo).Append(_group.DOFade(1f, 0.18f));
+                ph.DOFade(0.70f, 0.7f).SetEase(Ease.InOutSine).SetLoops(-1, LoopType.Yoyo).SetUpdate(true).SetLink(ph.gameObject);
+                _readyAt = _shownAt + 0.6f;
+                GameAudio.Instance?.PlayWhooshFast();
+                StartCoroutine(AutoClose());
+                return;
+            }
             // recipe tiles
             const float TS = 140f, STEP = 136f;
             float cy = RH * 0.47f;
@@ -180,7 +227,7 @@ namespace WordDrop
                 }
             }
 
-            var hint = Text("TapHint", "Tap to continue", 62f, 0.90f, 900f, 100f); HUDManager.ApplyRecipeCount(hint, HUDManager.HUD_INK, HUDManager.D_STROKE, HUDManager.D_DROP);   // 11-06: 52 -> 62 ("small and dim")
+            var hint = Text("TapHint", "Tap to Continue", 62f, 0.90f, 900f, 100f); HUDManager.ApplyRecipeCount(hint, HUDManager.HUD_INK, HUDManager.D_STROKE, HUDManager.D_DROP);   // 11-06: 52 -> 62 ("small and dim")
             // 11-03 (Spencer: "when introducing these powerups you should probably mention to the player that they are wild tiles"):
             // power-ups have no letter now (RulesEngine.SPECIALS_ARE_WILD) - say so under the power-up.
             TMP_Text wild = null;
@@ -243,7 +290,7 @@ namespace WordDrop
 
         private IEnumerator AutoClose()
         {
-            while ((_preview || (WAIT_FOR_TAP && !SPLASH_STATIC) || Time.unscaledTime - _shownAt < (SPLASH_STATIC ? STATIC_SECS : AUTO_SECS)) && !_closing) yield return null;   // 11-06 Spencer: wait for the player
+            while ((_preview || (_piece && !BOT_AUTO_CLOSE) /* the test bot cannot tap the card: BotRemote lets it time out */ || (WAIT_FOR_TAP && !SPLASH_STATIC) || Time.unscaledTime - _shownAt < (SPLASH_STATIC ? STATIC_SECS : AUTO_SECS)) && !_closing) yield return null;   // 11-06 Spencer: wait for the player
             Close();
         }
 
@@ -282,6 +329,46 @@ namespace WordDrop
                 .AppendInterval(cb != null ? HOLD_FOR_MAP : 0f)
                 .Append(cg.DOFade(0f, 0.25f))
                 .OnComplete(() => { if (go != null) Destroy(go); Showing = false; });
+        }
+
+        // ── piece pictures (12-02) ──────────────────────────────────────────────────────────────────────────────────
+        private Image Pic(string path, float x, float y, float size) => Pic(LoadSprite(path), x, y, size);
+        private Image Pic(Sprite spr, float x, float y, float size)
+        {
+            var im = Img("Pic", _root, spr, Color.white); im.preserveAspect = true; Place(im.rectTransform, x, y, size, size); if (spr == null) im.enabled = false; return im;
+        }
+        private void PiecePicture(string piece, float cy)
+        {
+            float cx = RW * 0.5f;
+            switch (piece)
+            {
+                case "inkpot":   // the pot between four letters, the two beside it splashed with ink
+                {
+                    float[] xs = { -405f, -215f, 215f, 405f }; string w = "WORD";
+                    for (int i = 0; i < 4; i++) { Tile(w[i], cx + xs[i], cy, 180f); if (i == 1 || i == 2) Pic("Blockers/ink_splat", cx + xs[i], cy - 8f, 190f); }
+                    Pic("Blockers/inkpot", cx, cy - 10f, 320f); break;
+                }
+                case "owl":      // an owl sitting on two letters, an arrow pointing down
+                    Tile('O', cx, cy + 250f, 190f); Tile('W', cx, cy + 56f, 190f);
+                    Pic(global::WordDrop.Tile.DuckSprite, cx, cy - 150f, 300f);
+                    { var ar = Pic("UI/tut_arrow", cx + 250f, cy + 150f, 150f); ar.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 180f); }
+                    break;
+                case "tray":     // a word beside a full tray
+                    for (int i = 0; i < 4; i++) Tile("WORD"[i], 200f + i * 158f, cy, 150f);
+                    Pic("Blockers/booktray_r_3", 925f, cy, 300f); break;
+                case "anchor":
+                    Pic("Blockers/anchor", cx, cy, 340f); break;
+                case "lockchest":   // a five-letter word above the silver chest with its 5 padlock
+                    for (int i = 0; i < 5; i++) Tile("WORDS"[i], cx + (i - 2) * 158f, cy - 170f, 150f);
+                    Pic("Blockers/chest_silver", cx, cy + 130f, 360f); Pic("Blockers/chest_lock_5", cx, cy + 130f, 360f); break;
+                case "frozenword":  // S I plain, N G under ice
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float x = cx + (i - 1.5f) * 196f; Tile("SING"[i], x, cy, 184f);
+                        if (i >= 2) Pic(global::WordDrop.Tile.IceArtSprite, x, cy, 184f).color = new Color(1f, 1f, 1f, 0.62f);   // the letter has to show through the ice
+                    }
+                    break;
+            }
         }
 
         // ── builders ─────────────────────────────────────────────────────────────────────────────────────────────────
