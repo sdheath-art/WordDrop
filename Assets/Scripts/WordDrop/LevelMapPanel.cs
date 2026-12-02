@@ -718,6 +718,13 @@ namespace WordDrop
         public static Color COIN_GLOW = new Color(1f, 0.78f, 0.28f, 0.75f), COIN_SPARK = new Color(1f, 0.86f, 0.4f, 1f);
         public static float COIN_GLOW_SIZE = 2.0f, COIN_SPARK_RATE = 26f;
         public static int   COIN_BURST_SPARKS = 16;
+        // 12-02 COIN RIBBON (Spencer: "the animation of the coins exploding out of the button when you finish the level. i dont really
+        // like it and never have ... I like how they travel up to the top but i dont like the exploding dispersing out part"). The
+        // coins no longer burst and fall: each one pops in at the source in turn and they all follow ONE gentle curve up to the
+        // counter, a string of coins being drawn in. Spin, shadow, sparkle trail and the landing are unchanged; the bloom and spark
+        // burst at the source are gone. false = the old burst + gravity arc.
+        public static bool  COIN_RIBBON = true;
+        public static float RIBBON_GAP = 0.075f, RIBBON_DUR = 0.72f, RIBBON_BOW = 0.10f;   // seconds between coins; flight time; how far the curve bows (screen widths)
         public System.Collections.IEnumerator CoinFlyRoutine(Transform parent, Vector3 sourceWorld, RectTransform target, int share, int index,
                                                              System.Action<int, Vector3> landed, bool glowFx = false, float sizeMul = 1f)
         {
@@ -744,7 +751,7 @@ namespace WordDrop
             {
                 var g = ProgressComet.AddFx(rt, ProgressComet.GlowSprite, COIN_GLOW, coinSize * COIN_GLOW_SIZE);
                 g.transform.SetAsFirstSibling(); glowImg = g;
-                if (index == 0)
+                if (index == 0 && !COIN_RIBBON)
                 {
                     float scl = fxLayer.lossyScale.x;
                     var bloom = ProgressComet.AddFx(fxLayer, ProgressComet.GlowSprite, new Color(1f, 0.92f, 0.6f, 0.95f), coinSize * 2.2f);
@@ -813,6 +820,12 @@ namespace WordDrop
             // long midair pause — the last coin hung motionless for ~0.46s. 2026-07-30.
             float flightDur = COIN_BALLISTIC_DUR + index * COIN_STAGGER;
             float t = 0f;
+            if (COIN_RIBBON)
+            {   // wait unseen for its turn, then go straight to the flight (the pop-in happens on the way)
+                rt.localScale = Vector3.zero; float w = 0f, wait = index * RIBBON_GAP;
+                while (w < wait && go != null) { w += Time.unscaledDeltaTime; yield return null; }
+                flightDur = 0f;
+            }
             while (t < flightDur && go != null)
             {
                 float dt = Time.unscaledDeltaTime;
@@ -840,7 +853,7 @@ namespace WordDrop
                 yield return null;
             }
             if (go != null) rt.localScale = Vector3.one;
-            if (glowImg != null) glowImg.DOFade(0f, 0.25f).SetUpdate(true);   // the glow lets go as the coin heads for the counter
+            if (glowImg != null && !COIN_RIBBON) glowImg.DOFade(0f, 0.25f).SetUpdate(true);   // the glow lets go as the coin heads for the counter
 
             // No wait here — the stagger already happened as extra airtime above.
 
@@ -852,11 +865,13 @@ namespace WordDrop
             Vector3 perp = new Vector3(-pathDir.y, pathDir.x, 0f);
             Vector3 control = mid + perp * (Screen.width * UnityEngine.Random.Range(-0.05f, 0.05f)) + Vector3.up * (Screen.height * 0.03f);
             float e = 0f, homeDur = UnityEngine.Random.Range(0.62f, 0.78f); // slower travel to the counter (Spencer 2026-07-14)
+            if (COIN_RIBBON) { control = mid + perp * (Screen.width * RIBBON_BOW * (tgt.x >= from.x ? -1f : 1f)); homeDur = RIBBON_DUR; }   // every coin on the SAME curve, bowing away from the straight line
             while (e < homeDur && go != null)
             {
                 e += Time.unscaledDeltaTime;
                 float p = Mathf.Clamp01(e / homeDur);
                 float ec = p * p * p, u = 1f - ec; // ease-in cubic
+                if (COIN_RIBBON) { ec = p * p * (3f - 2f * p); ec = Mathf.Lerp(ec, p * p, 0.45f); u = 1f - ec; }   // leaves gently, gathers speed: evenly spaced beads, no bunching at the start
                 rt.position = (u * u) * from + (2f * u * ec) * control + (ec * ec) * tgt;
                 // Coins hold FULL SIZE for the whole flight and only collapse inside the landing
                 // window — the same window the fade uses — so they shrink INTO the counter
@@ -864,6 +879,9 @@ namespace WordDrop
                 // (Was Lerp(1, COIN_END_SCALE, p), i.e. shrinking across the full flight.)
                 float shrink = Mathf.InverseLerp(COIN_SCALE_FROM, 1f, p);  // converge on the counter
                 rt.localScale = Vector3.one * Mathf.Lerp(1f, COIN_END_SCALE, shrink);
+                if (COIN_RIBBON && e < 0.16f) { float k = e / 0.16f; rt.localScale *= 1f + 2.7f * Mathf.Pow(k - 1f, 3f) + 1.7f * Mathf.Pow(k - 1f, 2f); }   // pops in as it leaves
+                if (COIN_RIBBON && glowImg != null && fxLayer != null && UnityEngine.Random.value < COIN_SPARK_RATE * 0.5f * Time.unscaledDeltaTime)
+                    ProgressComet.Sparkle(fxLayer, rt.position + (Vector3)(UnityEngine.Random.insideUnitCircle * coinSize * 0.3f * fxLayer.lossyScale.x), coinSize * UnityEngine.Random.Range(0.25f, 0.45f), UnityEngine.Random.value < 0.35f ? Color.white : COIN_SPARK, Vector3.down * coinSize * 0.4f * fxLayer.lossyScale.x, UnityEngine.Random.Range(0.3f, 0.5f));
                 float land = Mathf.InverseLerp(COIN_FADE_FROM, 1f, p);     // wink out, right at the end
                 if (land > 0f)
                 {

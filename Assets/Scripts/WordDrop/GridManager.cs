@@ -2703,7 +2703,7 @@ namespace WordDrop
             for (int c = 0; c < COLS; c++) for (int r = 0; r < ROWS; r++) { var t = _tiles[c, r]; if (t != null && t.IsFalling) return true; }
             return false;
         }
-        public static bool IsFixedTile(Tile t) => t != null && (t.IsAnchored || (RulesEngine.FIXED_CRATES && SurvivalManager.FullBoardActive && t.IsStone && !t.IsDropTargetVisual && !(RulesEngine.EGGS_FALL && t.CrateKind == RulesEngine.KIND_EGG)));
+        public static bool IsFixedTile(Tile t) => t != null && (t.IsAnchored || (RulesEngine.FIXED_CRATES && SurvivalManager.FullBoardActive && t.IsStone && !t.IsDropTargetVisual && !(RulesEngine.EGGS_FALL && (t.CrateKind == RulesEngine.KIND_EGG || t.CrateKind == RulesEngine.KIND_COIN))));
 
         // ── LATE HOLE (11-24, Spencer: the flying tome "holding the letters from falling until the animation is done" -> "i want it
         // to be like royal match"). The rules clear the tome's target in the same step as the word, and the picture used to freeze
@@ -2998,6 +2998,7 @@ namespace WordDrop
                             if (d.IsRainGold) { tile.SetRainGold(true); anyGold = true; }
                             tile.SetGem(d.HasGem); if (!d.IsRainGold) tile.ForceRestingFace();
                             if (d.IsDropTarget) tile.SetDropTargetVisual(true);
+                            if (d.IsStone && RulesEngine.IsCoin(d.CrateKind)) { tile.SetCrateKind(d.CrateKind); tile.SetCrateHP(d.CrateHP); tile.SetStoneVisual(true); }   // 12-02 a refill coin
                             spawned++;
                             continue;
                         }
@@ -3010,6 +3011,7 @@ namespace WordDrop
                     tile.SetGem(d.HasGem);
                     if (!d.IsRainGold) tile.ForceRestingFace();   // SetGem is a no-op when the flag already matches — the stale FACE is the bug
                     if (d.IsDropTarget) tile.SetDropTargetVisual(true);   // duck (2026-10-22)
+                    if (d.IsStone && RulesEngine.IsCoin(d.CrateKind)) { tile.SetCrateKind(d.CrateKind); tile.SetCrateHP(d.CrateHP); tile.SetStoneVisual(true); }   // 12-02 Treasure Room: a coin comes in with the refill
                     if (_wavesOn && _refillRoutes.TryGetValue(new Vector2Int(col, row), out var rr) && rr.Count >= 2 && _refillPhases.TryGetValue(new Vector2Int(col, row), out var rp))
                     {   // 11-04: the plan's route, played in waves with the rest (it may step diagonally into a gap under a crate)
                         var pts = RouteToWorld(rr, target.z);

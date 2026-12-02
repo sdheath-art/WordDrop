@@ -1,17 +1,22 @@
-MONKEY TEST  20261202_125838   seed 895701   ran 0.5 min   ended: watch time up
+MONKEY TEST  20261202_133850   seed 963521   ran 0.8 min   ended: watch time up
 Screen 720x1560.  One fake finger, real game, Play mode.
 
-INPUTS  24 gestures:  PLAYER 24
-GAME    levels started 0, cleared 1, failed 0;  swaps accepted 6, swiped words 6, boosters used 0;  hearts refilled by the monkey 0x
-FRAMES  worst 359 ms, 2 frame(s) over 250 ms, 895 frames (30 fps average)
+INPUTS  34 gestures:  PLAYER 34
+GAME    levels started 1, cleared 1, failed 0;  swaps accepted 10, swiped words 10, boosters used 0;  hearts refilled by the monkey 0x
+FRAMES  worst 346 ms, 3 frame(s) over 250 ms, 1415 frames (31 fps average)
 
 FAULTS  0 different
         none found in this run (that is not proof there are none - run it again, longer, with another seed)
 
 WARNINGS in the log (not counted as faults), most frequent first:
+        1x  [INVARIANT] (,) 'N' sortingOrder= expected  — a lift outlived its effect
+        1x  [INVARIANT] GOLD-ART t=. (,) 'L' gold-primed but wearing '' (colour=)
+        1x  [INVARIANT] GOLD-ART t=. (,) 'R' gold-primed but wearing 'plain' (colour=)
+        1x  [INVARIANT] GOLD-ART t=. (,) 'U' gold-primed but wearing 'plain' (colour=)
+        1x  [INVARIANT] GOLD-ART t=. (,) 'H' gold-primed but wearing 'plain' (colour=)
         1x  [RulesEngine] Step chain hit depth cap () — completing.
 
 SAVE DATA: the monkey spends coins, changes progress and may flip settings.
-    Copy from before this run: /Users/spencerheath/GameHarness/output/wordrop/UnityProject/MonkeyReports/playerprefs_before_20261202_125838.plist
+    Copy from before this run: /Users/spencerheath/GameHarness/output/wordrop/UnityProject/MonkeyReports/playerprefs_before_20261202_133850.plist
     To restore: quit Unity, copy that file over ~/Library/Preferences/unity.Spencer Heath.WordDrop.plist, run 'killall cfprefsd', reopen Unity.
 Every input of this run: /Users/spencerheath/GameHarness/output/wordrop/UnityProject/MonkeyReports/monkey_inputs_latest.txt

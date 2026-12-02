@@ -2279,7 +2279,7 @@ namespace WordDrop
             bool bySwap = false;
             if (ShortWordCells != null) foreach (var sc in ShortWordCells) if (cells.Contains(sc)) { bySwap = true; break; }
             // GOLD RUSH (2026-10-30): the bonus level lets a SWAP make 3-letter words (falls still need 4) - fast, easy, rewarding
-            if (len < FULL_MIN_LEN && !((FULL_SHORT_BY_SWAP || LevelRules.BonusLevelActive) && bySwap)) return true;
+            if (len < FULL_MIN_LEN && !((FULL_SHORT_BY_SWAP || (LevelRules.BonusLevelActive && !LevelRules.TreasureActive)) && bySwap)) return true;
             if (FULL_SHORT_BY_SWAP && len < FULL_CASCADE_MIN_LEN && !bySwap) return true;
             if (FULL_FALL_COMMON_ONLY && !bySwap && word != null && !IsCommonWord(word)) return true;   // fall-made: common words only
             return false;
@@ -2692,7 +2692,7 @@ namespace WordDrop
         public const int TRAY_BOOKS = 3;
         public static bool IsBookTray(int kind) => kind >= 3 && kind <= 5;
         /// <summary>Free-form '@' mask characters: '#' crate (0), 'e' egg (1), 's' stone (2), 'r' / 'g' / 'y' book trays (3 / 4 / 5). -1 = not a piece.</summary>
-        public static int MaskKind(char ch) => ch == '#' ? 0 : ch == 'e' ? 1 : ch == 's' ? 2 : ch == 'r' ? 3 : ch == 'g' ? 4 : ch == 'y' ? 5 : ch == 'i' ? 6 : ch == 'W' ? 7 : ch == 'G' ? 8 : ch == 'A' ? 9 : -1;
+        public static int MaskKind(char ch) => ch == '#' ? 0 : ch == 'e' ? 1 : ch == 's' ? 2 : ch == 'r' ? 3 : ch == 'g' ? 4 : ch == 'y' ? 5 : ch == 'i' ? 6 : ch == 'W' ? 7 : ch == 'G' ? 8 : ch == 'A' ? 9 : ch == 'c' ? 10 : -1;
         // 11-27 INK POT (Spencer's art; the first piece that acts against the player). A crate KIND (6, mask 'i') that takes INK_POT_HITS
         // hits and counts in the Crates goal. Every INK_EVERY player moves it BURSTS: each plain letter touching it (4 sides) is INKED -
         // it cannot be swapped until a word uses it. A word hitting the pot resets its countdown; breaking it cleans all the ink it spilled.
@@ -2708,6 +2708,12 @@ namespace WordDrop
         // stage"): kind 9, mask 'A'. Behaves exactly like the wall (IsWall is true for it: no damage, in no goal, fixed) but is drawn
         // as its own square piece (Blockers/anchor), never joined to its neighbours.
         public static bool IsAnchor(int kind) => kind == 9;
+        // 12-02 COIN (Spencer: "we should add coins on the board as their own pieces like royal match does"; one coin per square, worth 1).
+        // A crate KIND (10, mask 'c') for the Treasure Room reward levels: one hit, FALLS like an egg, collected by a word beside it
+        // or by any blast. It is in no goal; breaking it pays LevelRules.COIN_PIECE_VALUE (WordDropFX.MaybeCrateDebris).
+        public const int KIND_COIN = 10;
+        public static bool TREASURE_COIN_REFILL = true;   // 12-02 stage 2: collected coins come back in the refill (false = stage 1, coins run out)
+        public static bool IsCoin(int kind) => kind == KIND_COIN;
         public static bool IsWall(int kind) => kind == 7 || kind == 9;
         public bool IsWallAt(int x, int y) { var d = InBounds(x, y) ? _board[x, y] : null; return d != null && d.IsStone && d.ShelfPart == 0 && IsWall(d.CrateKind) && !IsAnchor(d.CrateKind); }   // joined-wall drawing only: an anchor block stands alone
         public int CountChests() { int n = 0; for (int x = 0; x < COLS; x++) for (int y = 0; y < ROWS; y++) { var d = _board[x, y]; if (d != null && d.IsStone && d.ShelfPart == 0 && IsChest(d.CrateKind)) n++; } return n; }
@@ -3044,10 +3050,10 @@ namespace WordDrop
             // ONLY GOALS STILL OPEN (2026-10-23 Spencer: "if all objectives are finished cept one ... the airplane will still fly to
             // them and destroy them even if you dont need them"). Gem spares made it worse: finished gem goal, spare gems still
             // on the board, the plane hit a spare instead of the crate you needed.
-            bool needIce = GoalOpen(LevelRules.GoalType.Ice), needCrates = GoalOpen(LevelRules.GoalType.Crates),
+            bool needIce = GoalOpen(LevelRules.GoalType.Ice), needCrates = GoalOpen(LevelRules.GoalType.Crates) || LevelRules.TreasureActive,   // 12-02 Spencer: "flying tomes should probably fly to coins and collect them for reward levels" (walls and the chest are excluded below)
                  needGems = GoalOpen(LevelRules.GoalType.Gems), needCollect = GoalOpen(LevelRules.GoalType.Collect),
                  needGrass = _grass != null && GoalOpen(LevelRules.GoalType.Grass),   // 11-25: a tome on a grass level went to a random letter
-                 needDucks = GoalOpen(LevelRules.GoalType.Ducks), needBooks = GoalOpen(LevelRules.GoalType.Books), needSafes = GoalOpen(LevelRules.GoalType.Safes) || (LevelRules.BonusLevelActive && LevelRules.GOLD_RUSH_SAFES);   // BOOKSHELF / SAFE (11-03); Gold Rush safes too
+                 needDucks = GoalOpen(LevelRules.GoalType.Ducks), needBooks = GoalOpen(LevelRules.GoalType.Books), needSafes = GoalOpen(LevelRules.GoalType.Safes) || (LevelRules.BonusLevelActive && LevelRules.GOLD_RUSH_SAFES && !LevelRules.TreasureActive);   // BOOKSHELF / SAFE (11-03); Gold Rush safes too
             for (int x = 0; x < COLS; x++)
                 for (int y = 0; y < ROWS; y++)
                 {
@@ -4828,7 +4834,7 @@ namespace WordDrop
         // column (OwlCols) - plain crates FALL like eggs, so the stack always rests on the floor and each crate broken brings the
         // key letter / owl down one step. Walls and chests there stay put. Every fall plan (data and drawing) reads this one test.
         public static readonly HashSet<int> FallingCrateCols = new HashSet<int>();
-        public static bool IsFixedCell(RulesCellData d) => d != null && (d.IsAnchored || (FIXED_CRATES && SurvivalManager.FullBoardActive && d.IsStone && !d.IsDropTarget && !(EGGS_FALL && d.CrateKind == KIND_EGG)
+        public static bool IsFixedCell(RulesCellData d) => d != null && (d.IsAnchored || (FIXED_CRATES && SurvivalManager.FullBoardActive && d.IsStone && !d.IsDropTarget && !(EGGS_FALL && (d.CrateKind == KIND_EGG || d.CrateKind == KIND_COIN))
                                                                     && !(FallingCrateCols.Contains(d.Col) && !IsWall(d.CrateKind) && !IsChest(d.CrateKind) && !IsBookTray(d.CrateKind) && !IsInkPot(d.CrateKind))));
 
         public class FallMove { public Vector2Int from, to; public List<Vector2Int> path; public List<int> phase; }   // phase[i] = the wave of the step INTO path[i+1]
@@ -5105,10 +5111,33 @@ namespace WordDrop
                 }
                 for (int i = 0; i < tops.Count && duckCells.Count < duckNeed; i++) duckCells.Add(tops[i]);
             }
+            // 12-02 TREASURE ROOM, stage 2 (Spencer: coins worth 1 "but coins keep cascading from above as you get them" ... "there should be
+            // more coins ... but probably letters too so they can form more words"). LIKE FOR LIKE: the board keeps the number of coins
+            // it started with (LevelRules.TreasureCoinTarget) - every coin collected comes back as a coin in the refill, every letter
+            // used comes back as a letter, so neither runs dry. A new coin enters like an owl does: one of this refill's squares.
+            HashSet<Vector2Int> coinCells = null;
+            if (LevelRules.TreasureActive && TREASURE_COIN_REFILL && LevelRules.TreasureCoinTarget > 0)
+            {
+                // COLUMN BY COLUMN (first run: new coins landed anywhere, the letters ended up scattered among coins and the board
+                // shuffled four times in 20 moves - he saw it too: "lot of times there isnt enough tiles to make words"). Each column
+                // keeps the number of coins IT started with, so the coin columns stay coins and the letter block stays a block.
+                coinCells = new HashSet<Vector2Int>(); int haveAll = 0;
+                for (int x = 0; x < COLS; x++)
+                {
+                    int have = 0; for (int y = 0; y < ROWS; y++) { var cd = _board[x, y]; if (cd != null && cd.IsStone && IsCoin(cd.CrateKind)) have++; }
+                    haveAll += have; int need = (LevelRules.TreasureCoinCols != null && x < LevelRules.TreasureCoinCols.Length ? LevelRules.TreasureCoinCols[x] : 0) - have;
+                    if (need <= 0) continue;
+                    var col = new List<Vector2Int>(); foreach (var p in cells) if (p.x == x && !duckCells.Contains(p) && !gemCells.Contains(p)) col.Add(p);
+                    col.Sort((a, b) => a.y.CompareTo(b.y));   // lowest first: the new coins sit under the new letters, like the column was built
+                    for (int i = 0; i < col.Count && i < need; i++) coinCells.Add(col[i]);
+                }
+                if (!Simulating && coinCells.Count > 0) WDLog.Log($"[Treasure] refill: {coinCells.Count} new coin(s) ({haveAll} on the board, target {LevelRules.TreasureCoinTarget}), {cells.Count - coinCells.Count} letter(s)");
+            }
             foreach (var p in cells)
             {
                 var nd = new RulesCellData { Letter = letters[p], Col = p.x, Row = p.y, PlayerIndex = -1, IsRainGold = gold.Contains(p) || (LevelRules.BonusLevelActive && LevelRules.GoldBoardOn), HasGem = gemCells.Contains(p) };   // Gold Rush: every letter gold, refills too
                 if (duckCells.Contains(p)) { MakeDuck(nd); WDLog.Log($"[Duck] refill duck enters at ({p.x},{p.y})"); }
+                else if (coinCells != null && coinCells.Contains(p)) { nd.IsStone = true; nd.CrateKind = KIND_COIN; nd.CrateHP = 1; nd.IsRainGold = false; nd.HasGem = false; }
                 _board[p.x, p.y] = nd;
                 LastRefillCells.Add(p);   // new letters are "moved" pieces for the next word scan
             }
@@ -8512,7 +8541,7 @@ namespace WordDrop
         {
             if (!ANCHORED_CHESTS) return false;
             int n = 0; int[] dx = { 1, -1, 0, 0 }, dy = { 0, 0, 1, -1 };
-            for (int i = 0; i < 4; i++) { int x = p.x + dx[i], y = p.y + dy[i]; if (InBounds(x, y) && _board[x, y] != null && _board[x, y].IsStone && IsAnchor(_board[x, y].CrateKind)) n++; }
+            for (int i = 0; i < 4; i++) { int x = p.x + dx[i], y = p.y + dy[i]; if (InBounds(x, y) && _board[x, y] != null && _board[x, y].IsStone && (IsAnchor(_board[x, y].CrateKind) || (LevelRules.TreasureActive && IsWall(_board[x, y].CrateKind)))) n++; }   // 12-02: the Treasure Room's vault is built of the purple walls
             return n >= 2;
         }
         /// <summary>Lock every chest on the board to words of this many letters or more.</summary>
@@ -8652,7 +8681,7 @@ namespace WordDrop
                 int mx = COLS - 1 - x; var dm = _board[mx, y];
                 if (mx < x && dm != null && dm.IsStone && !dm.IsDropTarget && dm.TreasureHits == 0) { d.CrateHP = Mathf.Max(1, dm.CrateHP); }
                 else d.CrateHP = opts.Count == 0 ? 1 : opts[SurvivalRng.Range(0, opts.Count)];
-                if (d.CrateKind == 1) d.CrateHP = 1; else if (d.CrateKind == 2) d.CrateHP = 2; else if (IsBookTray(d.CrateKind)) d.CrateHP = TRAY_BOOKS;
+                if (d.CrateKind == 1 || d.CrateKind == KIND_COIN) d.CrateHP = 1; else if (d.CrateKind == 2) d.CrateHP = 2; else if (IsBookTray(d.CrateKind)) d.CrateHP = TRAY_BOOKS;
                 else if (IsInkPot(d.CrateKind)) { d.CrateHP = INK_POT_HITS; d.InkTimer = INK_EVERY; d.InkId = 1000 + x * 16 + y; }   // 11-27 ink pot   // 11-27: an egg is one hit, a stone two - whatever the level's mix
                 n++; layers += d.CrateHP;
             }

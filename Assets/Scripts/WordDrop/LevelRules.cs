@@ -48,6 +48,8 @@ namespace WordDrop
         public int    ThemeCount;
         public int    Moves;          // move budget for this level; 0 = the old MovesFor formula (2026-10-23 curve rebuild)
         public bool   Bonus;          // no-fail coin level (Royal Match L20) — 2026-10-23
+        public bool   Treasure;       // 12-02: a Bonus level played as the TREASURE ROOM - normal word rules, coin pieces, a walled chest; no Gold Rush loading
+        public string Specials;       // 12-02: authored power-ups, same grid format as CrateLayout without the '@' (top row first): T dynamite, H / V rockets, B bomb
         public string Teach;          // the one new thing this level introduces (tutorial beat key; see TutorialBeats) — 2026-10-23
         public string CrateLayout, IceLayout;
         public int    ShelfStyle;     // 11-03 BOOKSHELF art: 0 = rounded frame, 1 = ornate bookcase (a 2nd shelf gets the other)
@@ -208,7 +210,7 @@ namespace WordDrop
             RulesEngine.BranchPriming   = r.BranchPriming;
             RulesEngine.GoldTilesEnabled = r.GoldTiles;
             RulesEngine.ShortWordCells = null; RulesEngine.LastSwapCells = null; RulesEngine.RefillGoldPending = 0;
-            Goals.Clear(); Collected = 0; CollectAwaitingFly = 0; BooksAwaitingFly = 0; GoalsStage = internalStage; CrateGoal = 0; CrateGoalStage = internalStage; BonusLevelActive = r.Bonus;
+            Goals.Clear(); Collected = 0; CollectAwaitingFly = 0; BooksAwaitingFly = 0; GoalsStage = internalStage; CrateGoal = 0; CrateGoalStage = internalStage; BonusLevelActive = r.Bonus; TreasureActive = r.Bonus && r.Treasure;
             ThemeMade = 0; ThemeAwaitingFly = 0; PendingThemeWords.Clear(); s_themeWords.Clear(); RulesEngine.ThemePlantPool = null;
             if (!string.IsNullOrEmpty(r.Theme) && r.ThemeCount > 0)
             {
@@ -317,6 +319,12 @@ namespace WordDrop
         // BONUS LEVEL (2026-10-23, Spencer: "bonus level now"; Royal Match L20). No goals, no fail: every popped word pays
         // BONUS_COINS_PER_LETTER per letter into the HUD's REWARD panel; the level clears when the moves run out.
         public static bool BonusLevelActive;
+        // 12-02 TREASURE ROOM (Spencer on Gold Rush: "the reward levels still need a rework"; picked from mocks Screenshots/treasure_room_v2_MOCK.png
+        // + reward_vault_MOCK.png A). A reward level that keeps the bonus level's frame (no fail, the coin counter in the HUD, it ends when
+        // the moves do) but plays by the ordinary rules: 4-letter words, swipe to claim, no pre-loaded Gold Rush board, no pay per letter.
+        // The board is mostly COIN pieces (RulesEngine.KIND_COIN, worth COIN_PIECE_VALUE each) round a block of letters, with authored
+        // dynamite / rockets and one chest walled in by the purple walls (opens only to a word spelled into its mouth).
+        public static bool TreasureActive; public static int COIN_PIECE_VALUE = 1, TreasureCoinTarget; public static int[] TreasureCoinCols;   // TreasureCoinTarget: coins the board started with (the refill keeps it there)
         public static int  BONUS_COINS_PER_LETTER = 1;
         // GOLD RUSH (2026-10-30, Spencer: the L20 bonus "is kind of boring and lame" + "there really is no reward for making and
         // firing off the powerups"). Short and loud: GOLD_RUSH_MOVES moves, the board starts LOADED with specials, a swap may
@@ -422,7 +430,7 @@ namespace WordDrop
 
         public static void OnWordPopped(string word, System.Collections.Generic.List<Vector2Int> cells)
         {
-            if (BonusLevelActive && !RulesEngine.Simulating && !string.IsNullOrEmpty(word)) PayBonusWord(word, cells);
+            if (BonusLevelActive && !TreasureActive && !RulesEngine.Simulating && !string.IsNullOrEmpty(word)) PayBonusWord(word, cells);
             if (string.IsNullOrEmpty(word) || s_themeWords.Count == 0) return;
             string theme = ActiveTheme;
             if (theme == null) return;
@@ -504,8 +512,8 @@ namespace WordDrop
                 Moves = moves, Bonus = bonus, Teach = teach, CrateLayout = crateLayout, IceLayout = iceLayout, Grass = grass, GrassSeeds = grassSeeds, GrassLayout = grassLayout, Shape = shape, CrateHits = crateHits, ShelfBooks = shelfBooks, ShelfStyle = shelfStyle, Safes = safes, CrateSkin = crateSkin, Spots = spots, SafeHits = safeHits, StartTnt = startTnt, SafeSkin = safeSkin };
 
         /// <summary>12-01: the puzzle-level fields Make has no parameter for.</summary>
-        private static LevelRules With(LevelRules r, string letters = null, string deadRefill = null, string owlCols = null, int tomeLen = 0, bool strandedTomes = false, int chestLock = 0, bool chestGoal = false, string noRefill = null, int tomeEvery = 0, bool noPowerUps = false)
-        { r.NoPowerUps = noPowerUps; r.TomeEvery = tomeEvery; r.NoRefill = noRefill; r.Letters = letters; r.DeadRefill = deadRefill; r.OwlCols = owlCols; r.TomeLen = tomeLen; r.StrandedTomes = strandedTomes; r.ChestLock = chestLock; r.ChestGoal = chestGoal; return r; }
+        private static LevelRules With(LevelRules r, string letters = null, string deadRefill = null, string owlCols = null, int tomeLen = 0, bool strandedTomes = false, int chestLock = 0, bool chestGoal = false, string noRefill = null, int tomeEvery = 0, bool noPowerUps = false, bool treasure = false, string specials = null)
+        { r.Treasure = treasure; r.Specials = specials; r.NoPowerUps = noPowerUps; r.TomeEvery = tomeEvery; r.NoRefill = noRefill; r.Letters = letters; r.DeadRefill = deadRefill; r.OwlCols = owlCols; r.TomeLen = tomeLen; r.StrandedTomes = strandedTomes; r.ChestLock = chestLock; r.ChestGoal = chestGoal; return r; }
 
         /// <summary>The authored opening. One named twist per stage — that is what makes a level
         /// feel designed instead of a number going up. Keep each stage to ONE new idea.</summary>
@@ -580,7 +588,8 @@ namespace WordDrop
             /* 17 */ Make("The Squeeze",    shelfBooks:6, crates:6, moves:32, crateLayout:"band", crateHits:"2,3", shelfStyle:1),   // 11-20 TILES STAY (bot 07:48 x100, casual): moves 21->32.   // 11-04 pass 31: 20->21 (same settings over 4 runs x40: 70/48/65/45% = ~57% avg vs ~65% target)   // 11-04 FIXED CRATES: 8 crates in "band" = one FULL-WIDTH row, which now seals the rows below it (nothing can slide past) and starves the shelf on the floor. 6 = cols 1-6, the edge columns feed letters down; hits 1,2,3 -> 2,3 keeps the total (~16 -> ~15).   // 11-04 pass 25 (bot 06:48 x40): 23->20 moves (overshot: L9 100%, L10 98%, L17 80% vs 65, L19 85% vs 70)   // 11-04 pass 24 STRICT RULES (bot 04:22 x40, casual quantile): 18->23 moves   // 11-03 v2: bot 19:50 casual 43% (expert 98%, near-miss 41%) with "2,3" -> mix in single-layer crates (~6 fewer hits) toward ~65%.   // 11-03 CONTENT-HARD (Spencer: hard via content, not fewer moves - RM style): shelf (L13) + 2-3 layer crates, same 18 moves; target ~65%. Was: Make("The Squeeze",    crates:10, ice:5,     moves:18, crateLayout:"diamond", iceLayout:"spread", crateHits:"1,2,3"),   // 10-31: was wall + sidenotch (goal dead 46%, help in 90% of games)                    // FIRST TIGHT (RM: won with 1 move) — target ~60%   // 10-31 pass 11: 18->16 (bot w/ drags)   // 11-02 pass 13: 16->19 (bot after gem-touch + goal re-deal off)   // 11-02 pass 15: 19->18 (bot 13:18, diagonal crates)   // 11-02 pass 16: 18->16 (bot 13:36)   // 11-02 pass 17 CURVE: 16->10 (Spencer "the game is pretty easy now"; L11-13/15-16 ~88%, L14 ~80%, L17 ~65%, L18 relief, L19 ~75%; casual-bot quantiles, bot 13:36)   // 11-03 pass 18 (8x10, bot 11-02 20:24 casual quantile): 10->12   // 11-03 pass 19 (bot 07:08, 8x10 + bigger bombs): 12->11   // 11-03 multi-hit crates: "1,2,3"   // 11-03 pass 20 (wild power-ups + bot moves specials + multi-hit crates, bot 10:20): 11->15   // 11-03 pass 21 (bot 17:17, shelf/safe/upright rocket/graded crates): 15->18
             /* 18 */ Make("The Vault",      safes:1,              moves:26),   // 11-20 TILES STAY (bot 07:48 x100, casual): moves 18->26.   // 11-17 7x9 PASS 2 (bot 15:17 x40): moves 15->18.   // 11-17 7x9 PASS 1 (bots 14:21 + 14:51 x40; the 8x10 numbers live in tag checkpoint-2026-11-17-8x10-phone-pass): moves 18->15.   // 11-04 pass 28 (bot 09:30 x40): 16->18 (88%, relief target ~92)   // 11-04 pass 24 STRICT RULES (bot 04:22 x40, casual quantile): 14->16 moves   // 11-03 SAFE intro (Spencer's safe; alone, relief slot). Was: Make("Cold Hands",     ice:7, gems:6,        moves:11, iceLayout:"spread", shape:"hole"),                    // relief-ish ~80%   // 10-31 pass 11: 22->19 (bot w/ drags)   // pass 12: 19->17   // 11-02 pass 13: 17->14 (bot after gem-touch + goal re-deal off)   // 11-02 pass 14: 14->12 (bot 11:35 rerun)   // 11-02 pass 15: 12->13 (bot 13:18, diagonal crates)   // 11-02 pass 16: 13->14 (bot 13:36)   // 11-02 pass 17 CURVE: 14->13 (Spencer "the game is pretty easy now"; L11-13/15-16 ~88%, L14 ~80%, L17 ~65%, L18 relief, L19 ~75%; casual-bot quantiles, bot 13:36)   // 11-03 pass 18 (8x10, bot 11-02 20:24 casual quantile): 13->12   // 11-03 pass 20 (wild power-ups + bot moves specials + multi-hit crates, bot 10:20): 12->11   // 11-03 pass 21 (bot 17:17, shelf/safe/upright rocket/graded crates): 12->16   // 11-03 pass 22 (bot 17:37 x80, diagonal-aware bot): 16->14
             /* 19 */ Make("Gauntlet",       crates:6, ice:6, gems:6, moves:36, crateLayout:"lid", iceLayout:"spread", crateHits:"2", shape:"arch"),   // 11-20 pass 3 (one power-up per explosion, bot 09:50 x100): 33->36.   // 11-20 TILES STAY (bot 07:48 x100, casual): moves 21->33.   // 11-18 7x9 PASS 3 (bot 06:45 x40): moves 20->21.   // 11-17 7x9 PASS 2 (bot 15:17 x40): moves 22->20.   // 11-17 7x9 PASS 1 (bots 14:21 + 14:51 x40; the 8x10 numbers live in tag checkpoint-2026-11-17-8x10-phone-pass): moves 15->22.   // 11-17 shape added for variety (Spencer: the same board every level "gets pretty stale") - bot to confirm.   // 11-16 SEEDED (reroll 1, bot 07:12 x100): 20->15 (96% -> 82% casual; 2 seeds both ~95% at 20)   // 11-04 pass 30 (bot 10:46 x40): gems 5->6 (83%, expert 95%; content not moves toward ~75%)   // 11-04 pass 29 (bot 10:06 x40): 22->20 (90% after ice 4->6; 75% quantile = 19)   // 11-04 pass 28 (bot 09:30 x40): ice 4->6 + moves 24->22 (95% / expert 100% / END-STALL 2.2 - fair now, too easy for the ~70% hard slot; content first, 2 moves)   // 11-04 pass 27b (bot 09:06): arch shape removed + hits 2,3 -> 2 (expert only 83%, END-STALL 8.5, 12 word swaps/turn: luck-decided; keep the lid as the structure)   // 11-04 pass 26 (bot 08:42 x40, layout pass): 23->24 moves (60%, target ~65-70)   // 11-04 LAYOUT PASS (RM structure study; fixed crates; bot 08:03 END-STALL): ring -> lid, crates 7 -> 6 (x2 = 12 = the whole lid), hits 1,2 -> 2,3 (93% vs ~70% target: hard by STRUCTURE - goals under a 2-3 layer roof)   // 11-04 pass 25 (bot 06:48 x40): 26->23 moves (overshot: L9 100%, L10 98%, L17 80% vs 65, L19 85% vs 70)   // 11-04 pass 24 STRICT RULES (bot 04:22 x40, casual quantile): 21->26 moves, ice 6->4, gems 6->5, crateHits 2,3->1,2   // 10-30: was "legs" (goal dead 45%)                 // tightest ~65% (RM: won on the last move)   // 10-31 pass 11: 22->19 (bot w/ drags)   // 11-02 pass 17 CURVE: 19->12 (Spencer "the game is pretty easy now"; L11-13/15-16 ~88%, L14 ~80%, L17 ~65%, L18 relief, L19 ~75%; casual-bot quantiles, bot 13:36)   // 11-03 pass 18 (8x10, bot 11-02 20:24 casual quantile): 12->14   // 11-03 pass 19 (bot 07:08, 8x10 + bigger bombs): 14->15   // 11-03 multi-hit crates: "2,3"   // 11-03 pass 20 (wild power-ups + bot moves specials + multi-hit crates, bot 10:20): 15->18   // 11-03 pass 21 (bot 17:17, shelf/safe/upright rocket/graded crates): 18->21
-            /* 20 */ Make("Gold Rush",      bonus:true,           moves:GOLD_RUSH_MOVES, teach:"bonus"),     // no fail: preloaded specials, 3-letter swaps, climbing payout (10-30)
+            /* 20 */ With(Make("Treasure Room",  bonus:true, moves:20, crates:34, crateLayout:"@......./c.....c/c.....c/......./c.....c/c.....c/c.W.W.c/c.WGW.c/c.WWW.c", startTnt:-1), treasure:true, specials:"......./.T...T./......./V.....V/......./.T...T./......./......./......."),   // 12-02 REWARD LEVEL v1 (replaces Gold Rush - his 11-20 verdict "boring, brainless"; row kept below): coins round a block of letters, four dynamite + two rockets on the block's edges, the chest in a vault of walls at the foot of the block (a word down the centre column into its mouth opens it). Stage 1: coins do NOT refill yet
+            // /* 20 */ Make("Gold Rush",      bonus:true,           moves:GOLD_RUSH_MOVES, teach:"bonus"),     // no fail: preloaded specials, 3-letter swaps, climbing payout (10-30)
             /* 21 */ Make("Night Owls",     ducks:5,              moves:30),   /* 11-24 pass 4 (Spencer "five owls is fine"): 7 -> 5, the middle five columns, no edge columns. Moves 40 -> 30 = a guess (his 7-owl runs: first five home in ~60% of the moves used). */   /* 11-24 pass 3: one owl per column, each over its own nest, all on the board from the start. Moves a guess until the bot runs. */   // 11-24 pass 2 (Spencer: "very easy to pass"; RM L451 = 12 birds, many on screen): 3 -> 6 owls, 3 on the board at a time (DUCKS_ON_BOARD), refills bring the rest at the top. Moves 26 -> 32 = still a guess until the bot runs.     // 11-24 TEST ROW (Spencer: "ducks should probably be owls"): the drop-to-bottom piece, first run since October - on 7x9 with tiles-stay. Moves are a guess, NOT bot-tuned.
             // 11-24 OWL RUN 22-25 (level design is Claude's call; RM cadence: the new piece alone on the x1 level, then the SAME piece on new
             // structure, one change per level). All UNTESTED, moves are guesses until the bot plays them. No gems with owls (they share
@@ -983,6 +992,8 @@ namespace WordDrop
         {
             var sb = new System.Text.StringBuilder();
             int moves = MovesForRules(stage, r);
+            if (r.Bonus && r.Treasure)   // 12-02 Treasure Room (wording is a placeholder for his approval)
+                return $"<b>Treasure Room!</b>\nYou can't lose this one. Make words beside the coins to collect them - you have <b>{moves} moves</b>. Spell a word into the vault to open the chest!";
             if (r.Bonus && GOLD_RUSH_SAFES)   // v6 (11-03): crack the safes
                 return $"<b>Gold Rush!</b>\nYou can't lose this one. Crack open the <b>{GoldRushSafeCount} safes</b> in <b>{moves} moves</b> - every hit pays, and each safe you blow open pays a <b>jackpot</b>. Specials hit hardest!";
             if (r.Bonus)   // BONUS LEVEL (2026-10-23): nothing to lose, just coins
@@ -1208,7 +1219,7 @@ namespace WordDrop
             {
                 CrateGoal = 0;
                 RulesEngine.ChestsPending = 0; ChestRewardModal.ClearHover(); Goals.Clear(); Collected = 0; CollectAwaitingFly = 0; BooksAwaitingFly = 0; GoalsStage = internalStage; GoldRushSafesPlaced = 0;   // 11-03: a new level never inherits Gold Rush's early end
-                BonusLevelActive = SurvivalManager.FullBoardActive && r.Bonus;
+                BonusLevelActive = SurvivalManager.FullBoardActive && r.Bonus; TreasureActive = BonusLevelActive && r.Treasure;
                 ThemeMade = 0; ThemeAwaitingFly = 0; PendingThemeWords.Clear(); s_themeWords.Clear(); RulesEngine.ThemePlantPool = null;
                 if (SurvivalManager.FullBoardActive && !string.IsNullOrEmpty(r.Theme) && r.ThemeCount > 0)
                 {
@@ -1250,9 +1261,23 @@ namespace WordDrop
                     if (crates > 0) rules2.AssignCrateHits(r.CrateHits); rules2.AssignCrateLetters(r.CrateLetters); rules2.LockChests(r.ChestLock);   // 11-03 multi-hit crates
                     if (r.Grass > 0 && RulesEngine.GRASS_ON) { int gp = rules2.PlaceGrass(r.Grass, r.GrassLayout); Goals.Add(new LevelGoal { Type = GoalType.Grass, Target = gp }); }
                     else rules2.ClearGrass();
+                    TreasureCoinTarget = 0; TreasureCoinCols = new int[RulesEngine.COLS];
+                    if (TreasureActive) { for (int x = 0; x < RulesEngine.COLS; x++) for (int y = 0; y < RulesEngine.ROWS; y++) { var cd = rules2.GetCell(x, y); if (cd != null && cd.IsStone && RulesEngine.IsCoin(cd.CrateKind)) { TreasureCoinTarget++; TreasureCoinCols[x]++; } } WDLog.Log($"[Treasure] {TreasureCoinTarget} coin(s) on the board"); }
                     int tnt = rules2.PlaceStartTnt(r.StartTnt != 0 ? Mathf.Max(0, r.StartTnt) : StartTntFor(stage), keep);
                     if (!r.Bonus) rules2.PlaceTreasures(stage, keep);   // TREASURE (2026-10-27): random bonus loot, never a goal
-                    if (BonusLevelActive) LoadGoldRush(rules2, keep);   // GOLD RUSH (10-30): the bonus starts loaded with specials
+                    if (BonusLevelActive && !TreasureActive) LoadGoldRush(rules2, keep);   // GOLD RUSH (10-30): the bonus starts loaded with specials
+                    if (!string.IsNullOrEmpty(r.Specials))
+                    {   // 12-02 authored power-ups (the Treasure Room): put on whatever letter stands in that square
+                        var srows = r.Specials.Split('/'); int sp = 0;
+                        for (int ri = 0; ri < srows.Length && ri < RulesEngine.ROWS; ri++) for (int x = 0; x < srows[ri].Length && x < RulesEngine.COLS; x++)
+                        {
+                            char ch = srows[ri][x]; int kind = ch == 'T' ? RulesEngine.SPECIAL_TNT : ch == 'H' ? RulesEngine.SPECIAL_ROCKET_H : ch == 'V' ? RulesEngine.SPECIAL_ROCKET_V : ch == 'B' ? RulesEngine.SPECIAL_BOMB : RulesEngine.SPECIAL_NONE;
+                            if (kind == RulesEngine.SPECIAL_NONE) continue;
+                            var sd = rules2.GetCell(x, RulesEngine.ROWS - 1 - ri); if (sd == null || sd.IsStone || !char.IsLetter(sd.Letter)) continue;
+                            sd.SpecialKind = kind; keep.Add(new Vector2Int(x, RulesEngine.ROWS - 1 - ri)); sp++;
+                        }
+                        WDLog.Log($"[Treasure] {sp} authored power-up(s) placed");
+                    }
                     WinStreak.Apply(rules2, keep);   // 2026-10-23: streak rockets / bombs / disco (live only — the bot's SetupSimLevel skips it)
                     int gemsPlaced = r.Gems > 0 ? rules2.PlaceGems((RulesEngine.GEMS_FIXED ? r.Gems : Mathf.Min(r.Gems, RulesEngine.GEM_MIN_ON_BOARD + 2)), keep) : 0;
                     // fixed gems: the board can't get more later, so the goal can never ask for more than were placed
@@ -1262,7 +1287,7 @@ namespace WordDrop
                     { int tb = rules2.CountTrayBooks(); if (tb > 0 || rules2.CountWalls() > 0 || rules2.CountChests() > 0) { crates = rules2.CountCrateCells(); books += tb; } }   // 11-27 book trays: Books goal, not Crates
                     Tile.CrateGoalKind = rules2.UniformCrateKind();   // 11-27: an all-egg / all-stone / all-pot level shows that piece as its goal icon
                     CrateGoal = crates; CrateGoalStage = internalStage;
-                    if (crates > 0) Goals.Insert(0, new LevelGoal { Type = GoalType.Crates, Target = crates });
+                    if (crates > 0 && !TreasureActive) Goals.Insert(0, new LevelGoal { Type = GoalType.Crates, Target = crates });   // the Treasure Room has no goal: coins are loot
                     if (books > 0) Goals.Insert(0, new LevelGoal { Type = GoalType.Books, Target = books });
                     if (safes > 0) Goals.Insert(0, new LevelGoal { Type = GoalType.Safes, Target = safes });
                     int scrubbed = rules2.ScrubAccidentalWords(keep);

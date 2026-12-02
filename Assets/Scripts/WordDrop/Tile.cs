@@ -3195,6 +3195,7 @@ namespace WordDrop
             {
                 FaceSprite = blockSprite; _spriteRenderer.color = Color.white;
                 RefitToSprite(blockSprite); _isCrateArt = true;
+                if (RulesEngine.IsCoin(CrateKind)) { _restScale = new Vector3(_restScale.x * COIN_PIECE_SCALE, _restScale.y * COIN_PIECE_SCALE, 1f); transform.localScale = _restScale; }
                 if (_letterTMP != null) _letterTMP.gameObject.SetActive(false);
                 if (_pointTMP != null) _pointTMP.gameObject.SetActive(false);
                 if (_glossGO != null) _glossGO.SetActive(false);
@@ -3842,6 +3843,8 @@ namespace WordDrop
         }
         public static string StampFor(RulesCellData d) => d == null || !d.IsStone ? "" : d.CrateLetter != '\0' ? d.CrateLetter.ToString() : (SurvivalManager.FullBoardActive && d.RequiredWordLength > 0 && RulesEngine.IsChest(d.CrateKind)) ? d.RequiredWordLength + "+" : "";
         private static readonly Sprite[] s_kind = new Sprite[6]; private static bool s_kindTried;
+        private static Sprite s_coinPiece; private static bool s_coinTried;
+        public static float COIN_PIECE_PPU = 1.02f, COIN_PIECE_SCALE = 1.24f;   // 12-02 Spencer: "i dont think the coins are matching in size to the mock up" - measured 73 px in a 98 px square (the art is fitted to the square by its canvas, so the sprite's own size does nothing); x1.24 = ~91 px, the mock's size
         public static Sprite CrateKindSprite(int kind, bool cracked)
         {
             if (!s_kindTried)
@@ -3849,6 +3852,11 @@ namespace WordDrop
                 s_kindTried = true;
                 string[] names = { null, "Blockers/egg", "Blockers/stone", "Blockers/stone_cracked", "Blockers/inkpot", "Blockers/chest" };
                 for (int i = 1; i < names.Length; i++) { var t = Resources.Load<Texture2D>(names[i]); if (t != null) s_kind[i] = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), t.width); }
+            }
+            if (kind == RulesEngine.KIND_COIN)
+            {   // 12-02 coin piece: the game's own coin, a little inside its square
+                if (!s_coinTried) { s_coinTried = true; var ct = Resources.Load<Texture2D>("Tiles/coin3d_icon"); if (ct != null) s_coinPiece = Sprite.Create(ct, new Rect(0, 0, ct.width, ct.height), new Vector2(0.5f, 0.5f), ct.width * COIN_PIECE_PPU); }
+                return s_coinPiece;
             }
             if (kind == 1) return s_kind[1];
             if (kind == 2) return cracked ? (s_kind[3] ?? s_kind[2]) : s_kind[2];

@@ -210,6 +210,7 @@ namespace WordDrop
                 //    this impossible; if it happens the rules board itself is wrong.
                 if (cell != null && r > 0 && rules.GetCell(c, r - 1) == null
                     && !RulesEngine.IsVoid(c, r - 1)         // shaped board: a void below is a floor, not a fault
+                    && !SurvivalManager.AwaitingNextLevel    // 12-02: a chest forfeited at the win leaves its square empty under whatever stood on it; the level is over
                     && !RulesEngine.IsFixedCell(cell))        // vaults + fixed crates (11-04) legitimately float - a hole under one waits for the next slide
                     ReportIntegrity($"FLOATING ({c},{r}) '{cell.Letter}' — nothing beneath it");
 

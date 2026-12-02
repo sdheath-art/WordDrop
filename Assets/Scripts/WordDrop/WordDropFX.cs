@@ -2625,6 +2625,14 @@ namespace WordDrop
                 return;
             }
             if (RulesEngine.IsChest(t.CrateKind)) { { int ll = 0; string st = t.CrateStamp; if (!string.IsNullOrEmpty(st) && st.EndsWith("+")) int.TryParse(st.Substring(0, st.Length - 1), out ll); ChestRewardModal.BoardChestOpened(t.transform.position, GridManager.Instance != null ? GridManager.Instance.CellSize : 0.9f, ll); } return; }   // 11-27: the chest leaps off the board and hovers (its event follows)
+            if (RulesEngine.IsCoin(t.CrateKind))
+            {   // 12-02 COIN PIECE: collected - it pays and flies to the coin counter (reward levels) or the HUD; no wood chunks
+                int cv = LevelRules.COIN_PIECE_VALUE; CoinWallet.Add(cv); SurvivalManager.PendingBonusCoins += cv; LevelMapPanel.Instance?.AddPendingCoinReward(cv);
+                var hud = HUDManager.Instance;
+                if (hud != null) { if (hud.RewardMode) hud.SpawnBonusCoins(new List<Vector3> { t.transform.position }, cv); else hud.SpawnTreasureCoins(t.transform.position, cv); }
+                GameAudio.Instance?.PlayCoinLand();
+                return;
+            }
             if (RulesEngine.IsInkPot(t.CrateKind)) PlayInkSplat(t.transform.position, 2.2f);   // 11-27: the pot goes out with a splash
             if (RulesEngine.IsBookTray(t.CrateKind)) t.FlyTrayBooks(Mathf.Max(1, t.CrateHP));   // 11-27: the tray's last book(s) fly as it breaks
             PlayCrateDebris(t.transform.position, t.CrateKind);

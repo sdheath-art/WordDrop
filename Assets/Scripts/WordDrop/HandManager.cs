@@ -2088,7 +2088,7 @@ namespace WordDrop
         public static bool CLAIM_GLOW = false;   // 11-25 Spencer: "no glow, the bounce is fine" - bump + sound when the word forms, nothing marks it after
         public static Color CLAIM_GLOW_COLOR = new Color(1.45f, 1.2f, 0.55f, 1f);
         public static float CLAIM_GLOW_LO = 0.30f, CLAIM_GLOW_HI = 0.60f, CLAIM_GLOW_HZ = 0.8f;
-        public static bool ClaimModeOn => CLAIM_MODE && InstantPopMode && SurvivalManager.FullBoardActive && !LevelRules.BonusLevelActive && !TutorialBeats.BlocksClaimMode;
+        public static bool ClaimModeOn => CLAIM_MODE && InstantPopMode && SurvivalManager.FullBoardActive && (!LevelRules.BonusLevelActive || LevelRules.TreasureActive) && !TutorialBeats.BlocksClaimMode;
         private class WaitingWord { public Vector2Int[] Swap;   /* the two tiles of the swap that made it */ public string Word; public int Group; public List<Vector2Int> Cells; public List<Tile> Tiles; public List<char> Letters; }
         private readonly List<WaitingWord> _waiting = new List<WaitingWord>();
         private int _waitGroup;
@@ -4385,7 +4385,7 @@ case RulesEngine.ResolutionPhase.Complete:
             // GOLD RUSH (2026-10-30, Spencer: "there really is no reward for making and firing off the powerups"): on the bonus
             // level every tile a special clears pays coins too, times the climbing Gold Rush multiplier. (The finale blast above
             // pays through its own counter - not here, or it would pay twice.)
-            if (!BonusBlastRunning && LevelRules.BonusLevelActive && !RulesEngine.Simulating && step.SpecialsFired != null && HUDManager.Instance != null)
+            if (!BonusBlastRunning && LevelRules.BonusLevelActive && !LevelRules.TreasureActive && !RulesEngine.Simulating && step.SpecialsFired != null && HUDManager.Instance != null)
                 foreach (var f in step.SpecialsFired)
                 {
                     LevelRules.GoldRushSpecialsFired++;   // the climb: every GOLD_RUSH_SPECIALS_PER_STEP specials fired = one step up
