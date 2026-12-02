@@ -66,6 +66,7 @@ namespace WordDrop
         public int    ChestLock;      // 11-30 puzzle: the chest only opens to a touching word of this many letters or more
         public int    LettersPerCrate;   // 11-30 puzzle: the board only gets new letters when a crate breaks - this many each (0 = normal refills)
         public bool   NoPowerUps;     // 11-30 puzzle levels: no power-ups are born on this level
+        public int    TomeEvery;      // 12-01: with TomeLen, only every Nth such word leaves a tome (0 / 1 = every word)
         public int    TomeLen;        // 12-01 puzzle levels: every word of this many letters or more leaves a flying tome (0 = normal rules)
         public bool   StrandedTomes;  // 12-01: on this level a rocket / bomb earned while no word can reach the goal still becomes a tome (the old rule)
         public string OwlCols;        // 12-01 puzzle levels: the columns the owls (and their nests) use, e.g. "0,1"; null = spread evenly
@@ -503,8 +504,8 @@ namespace WordDrop
                 Moves = moves, Bonus = bonus, Teach = teach, CrateLayout = crateLayout, IceLayout = iceLayout, Grass = grass, GrassSeeds = grassSeeds, GrassLayout = grassLayout, Shape = shape, CrateHits = crateHits, ShelfBooks = shelfBooks, ShelfStyle = shelfStyle, Safes = safes, CrateSkin = crateSkin, Spots = spots, SafeHits = safeHits, StartTnt = startTnt, SafeSkin = safeSkin };
 
         /// <summary>12-01: the puzzle-level fields Make has no parameter for.</summary>
-        private static LevelRules With(LevelRules r, string letters = null, string deadRefill = null, string owlCols = null, int tomeLen = 0, bool strandedTomes = false)
-        { r.Letters = letters; r.DeadRefill = deadRefill; r.OwlCols = owlCols; r.TomeLen = tomeLen; r.StrandedTomes = strandedTomes; return r; }
+        private static LevelRules With(LevelRules r, string letters = null, string deadRefill = null, string owlCols = null, int tomeLen = 0, bool strandedTomes = false, int chestLock = 0, bool chestGoal = false, string noRefill = null, int tomeEvery = 0)
+        { r.TomeEvery = tomeEvery; r.NoRefill = noRefill; r.Letters = letters; r.DeadRefill = deadRefill; r.OwlCols = owlCols; r.TomeLen = tomeLen; r.StrandedTomes = strandedTomes; r.ChestLock = chestLock; r.ChestGoal = chestGoal; return r; }
 
         /// <summary>The authored opening. One named twist per stage — that is what makes a level
         /// feel designed instead of a number going up. Keep each stage to ONE new idea.</summary>
@@ -629,6 +630,21 @@ namespace WordDrop
             /* 48 */ With(Make("Key Letter",  ice:3, crates:3, crateLayout:"@......./......./......./......./......./......./#....../#....../#......", crateHits:"1", moves:18, shape:"keycol2", startTnt:-1), letters:"D....../V....../X....../W....../K....../Q....../......./......./.uiz...", deadRefill:"0", strandedTomes:true),   // QUIZ: the Q comes down three crates to the frozen U I Z
             /* 49 */ With(Make("Owl Perch",   ducks:2, crates:7, crateLayout:"@......./......./......./......./......./.....#./.....##/.....##/.....##", crateHits:"1", moves:18, shape:"owlcol_r", startTnt:-1), letters:"......./.....WP/.....EI/.....NR/.....GC/......H/......./......./.......", owlCols:"5,6", tomeLen:4),   // owl strip on the right: swap E and I for WING + PERCH
             /* 50 */ Make("Grand Library", crates:20, crateLayout:"@......./.r.g.y./.W.W.W./......./......./......./eeeeeee/###G###/sssssss", moves:40, startTnt:3),   // finale: shelves above, eggs, crates round the chest, a stone floor
+            // 12-01 BATCH 2 (levels 51-60). Three "unlock something by forming words elsewhere" puzzles (Spencer after level 48: more of
+            // that logic, as variations) + seven from the families he rated good in batch 1. Slots follow the chart: 55 hard, 59 super
+            // hard, 60 the block's finale. All ten checked for squares that can never refill: none.
+            /* 51 */ With(Make("Middle Key",   ice:3, crates:5, crateLayout:"@......./......./......./......./.#...../.#...../.#...../.#...../.#.....", crateHits:"1", moves:20, shape:"keymid", startTnt:-1), letters:"......./.W...../.X...../.A...../......./......./......./......./j.zz...", deadRefill:"1", tomeLen:4),   // JAZZ: the A comes down five crates and lands BETWEEN the frozen J and Z Z
+            /* 52 */ Make("Nest Egg",     crates:16, crateLayout:"@......./......./..eee../.e###e./.e###e./..eee../......./......./.......", moves:16, shape:"octagon", startTnt:2),   // 12-01: replaces Open Sesame (pulled - see the note below): a block of crates in a ring of eggs
+            // PULLED 12-01 after three rounds (Spencer: "idk this level just seems bugged out to me"): OPEN SESAME - the key C comes down an isolated column to spell C-H-E-S-T with frozen H E S T on the floor and open a walled-in chest. Problems: frozen lock letters look like ordinary ice (which any word melts) but refuse every word except the full one; the board kept offering STAB / ST__ words through them. Bring it back only with the locked-tile art for lock letters. Row kept for reference:
+            // /* 52 */ With(Make("Open Sesame",  ice:4, crates:3, crateLayout:"@......./......./......./......./......./......./#.W..../#.GW.../#......", crateHits:"1", moves:22, shape:"keycol2", startTnt:-1), letters:"W....../V....../X....../K....../N....../C....../......./......./.hestKV", deadRefill:"0", strandedTomes:true, chestLock:5, chestGoal:false),   // 12-01 v2 (Spencer on v1, a gap in a frozen word inside the board: "too easy. i could just easily bring an E down to win" - any letter the player can SWAP is no lock). The key C now comes down an isolated column to make C-H-E-S-T, and that word is the only thing that touches the walled-in chest
+            /* 53 */ With(Make("Tome Corners", crates:4, crateLayout:"@......./r.....y/......./......./......./......./......./......./g.....r", crateHits:"1", moves:34, shape:"corners2", startTnt:-1), tomeLen:4, noRefill:"0,6"),   // 12-01 (replaces Long Word Lock - Spencer: "makes no sense. the objective goals dont even match whats on the board": its goal bar showed a wooden crate x6 over a board of eggs, a stone and a chest). His Royal Kingdom find: a 5x5 board, a 3-book tray in each far corner, every word sends a tome; ONE goal, books x12
+            /* 54 */ Make("Ink Cross",    crates:15, crateLayout:"@......./..###../......./..eee../..eie../..eee../......./......./..###..", moves:40, shape:"cross", startTnt:2),   // one ink pot in a nest of eggs at the heart of the cross   // HARD (Spencer 12-01: "keep it as a hard level"; he won in 36 of 40) - place it in a hard slot when ordering.   // 12-01 KEEP AS PLAYED: the three crates across the top stem SEAL it (the row under them never refills), so once its letters are spent only a tome or a rocket reaches them. I 'fixed' that, then Spencer: "i beat it and it was kind of cool to have to use a tome" - restored. The unsealed variant is "..#.#.." (14 pieces).
+            /* 55 */ With(Make("Quarry",       crates:25, crateLayout:"@......./......./......./.eeeee./......./.#####./.##s##./.#####./.##G##.", moves:46, shape:"tee", startTnt:3), chestLock:5),   // HARD slot: a dig with a band of letters inside it
+            /* 56 */ Make("Archive",      crates:6,  crateLayout:"@......./r.....y/W.....W/......./..g.r../..W.W../.eeeee./y.....g/W.....W", moves:42, startTnt:2),   // shelves: six short ones, a row of eggs between
+            /* 57 */ Make("Egg Rain",     crates:15, crateLayout:"@..eee../.eeeee./eeeeeee/......./......./......./......./......./.......", moves:16, shape:"keyhole", startTnt:2),   // egg ceiling in the round head of the keyhole; they pour down the stem
+            /* 58 */ With(Make("Safe Hallway", safes:1, spots:"2,0", safeHits:2, crates:8, crateLayout:"@......./......./......./..##.../..##.../..ss.../..ss.../......./.......", crateHits:"1", moves:24, shape:"hall", startTnt:-1), tomeLen:4, tomeEvery:2),   // Spencer's Royal Kingdom find (mock C)
+            /* 59 */ Make("Twin Spires",  crates:24, crateLayout:"@......./......./......./......./......./eee.eee/eee.eee/###.###/###.###", moves:46, shape:"bridge", startTnt:2),   // SUPER HARD slot: towers, eggs over crates over stone feet
+            /* 60 */ Make("Anchorage",    crates:20, crateLayout:"@......./.A...A./......./...A.../......./......./eeeeeee/#######/###G###", moves:46, startTnt:3),   // block finale: anchor blocks above, eggs and crates round the chest
         };
 
         /// <summary>BLAST-LIMIT PROTOTYPE switch (2026-10-20). True = each level gives a fixed number
@@ -697,9 +713,13 @@ namespace WordDrop
             RulesEngine.DeadRefillCols.Clear();
             RulesEngine.DuckColsFixed = null;
             RulesEngine.PuzzleTomeLen = r.TomeLen;
+            RulesEngine.PuzzleTomeEvery = r.TomeEvery; RulesEngine.PuzzleTomeSeen = 0;
             RulesEngine.PuzzleStrandedTomes = r.StrandedTomes;
             if (!string.IsNullOrEmpty(r.OwlCols)) { var oc = new System.Collections.Generic.List<int>(); foreach (var t in r.OwlCols.Split(',')) if (int.TryParse(t, out int o)) oc.Add(o); RulesEngine.DuckColsFixed = oc.ToArray(); }
             if (!string.IsNullOrEmpty(r.DeadRefill)) foreach (var t in r.DeadRefill.Split(',')) if (int.TryParse(t, out int c2)) RulesEngine.DeadRefillCols.Add(c2);
+            RulesEngine.FallingCrateCols.Clear();   // 12-01: crates fall in the stand-alone columns (key column, owl strip)
+            foreach (int fc in RulesEngine.DeadRefillCols) RulesEngine.FallingCrateCols.Add(fc);
+            if (RulesEngine.DuckColsFixed != null) foreach (int fc in RulesEngine.DuckColsFixed) RulesEngine.FallingCrateCols.Add(fc);
         }
         public static int MovesForRules(int stage, LevelRules r)
         {
@@ -741,14 +761,14 @@ namespace WordDrop
         // (a draft row) from the moment the game loads, so it is there however level 37 is reached - the FX menu button, the level
         // jump, or the map. His first try jumped to 37 without the button and got the old 'Bookends'. Remove before a tester build.
         public const int WORKBENCH_LEVEL = 37;
-        public static int WorkbenchPuzzle = 9;   // 12-01: Owl Strip under test (was 4)   // 11-30: puzzle 3 (lettered crates) DROPPED - Spencer read the stamped crates as letter tiles and tried to spell POST through the P crate   // which puzzle level 37 starts as (FX Test Menu buttons switch it). 11-30: puzzle 2 DROPPED by Spencer, back to Key Letter
+        public static int WorkbenchPuzzle = 5;   // 12-01: Owl Strip under test (was 4)   // 11-30: puzzle 3 (lettered crates) DROPPED - Spencer read the stamped crates as letter tiles and tried to spell POST through the P crate   // which puzzle level 37 starts as (FX Test Menu buttons switch it). 11-30: puzzle 2 DROPPED by Spencer, back to Key Letter
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void InstallWorkbench() { if (WorkbenchPuzzle > 0) InstallPuzzle(WorkbenchPuzzle); }
         public static void InstallPuzzle(int n)
         {
             var row = TABLE[WORKBENCH_LEVEL - 1];
             row.Grass = 0; row.Crates = 0; row.CrateLayout = null; row.CrateHits = null; row.Safes = 0; row.ShelfBooks = 0; row.Gems = 0; row.Ducks = 0; row.Spots = null; row.IceCount = 0; row.IceLayout = null; row.Shape = null;
-            row.Letters = null; row.NoRefill = null; row.DeadRefill = null; row.NoPowerUps = false; row.EarnedOnly = false; row.LettersPerCrate = 0; row.CrateLetters = null; row.ChestLock = 0; row.ChestGoal = false; row.StartTnt = 0; row.OwlCols = null; row.SafeHits = 0; row.TomeLen = 0; row.StrandedTomes = false;
+            row.Letters = null; row.NoRefill = null; row.DeadRefill = null; row.NoPowerUps = false; row.EarnedOnly = false; row.LettersPerCrate = 0; row.CrateLetters = null; row.ChestLock = 0; row.ChestGoal = false; row.StartTnt = 0; row.OwlCols = null; row.SafeHits = 0; row.TomeLen = 0; row.TomeEvery = 0; row.StrandedTomes = false;
             if (n == 1)
             {   // KEY LETTER v2 (Spencer after v1: the column must not spell anything; "chip away one layer at a time maybe through rockets
                 // ... stacked crates with one letter that makes the word"). The key F stands on three crates in a column the board cannot
@@ -781,7 +801,7 @@ namespace WordDrop
             }
             if (n == 5)
             {   // LONG-WORD LOCK: the chest only opens to a touching word of five letters or more. Short words clear and set up.
-                row.Name = "Long-word Lock"; row.Moves = 14; row.Crates = 1; row.ChestLock = 5; row.ChestGoal = true; row.CrateLayout = "@......./......./......./......./...G.../......./......./......./.......";
+                row.Name = "Long-word Lock"; row.Moves = 16; row.Crates = 1; row.ChestLock = 5; row.ChestGoal = true; row.StartTnt = -1; row.CrateLayout = "@......./......./......./......./......./......./......./......./...G...";   // 12-01 v3: the chest stands on the floor (three squares touch it, not four) and is the ONLY goal piece, so the goal bar shows the chest itself; it draws silver with the navy 5 padlock
             }
             if (n == 6)
             {   // BOOKCASE, OPEN VERSION (11-30): shelves two wide with a free column each side, so no square under a shelf is cut off
@@ -811,8 +831,12 @@ namespace WordDrop
             {   // TOME CORNERS (12-01 Spencer, from Royal Kingdom's propeller intro level; mock A, then "try just one in each corner"):
                 // a 5x5 letter board with one crate in each far corner that no word can touch. Every word leaves a flying tome
                 // (TomeLen 4) and the tomes fly out to the corners. Columns 0 and 6 hold only the pockets, so they never refill.
-                row.Name = "Tome Corners"; row.Shape = "corners"; row.Moves = 12; row.StartTnt = -1; row.TomeLen = 4; row.NoRefill = "0,6";
-                row.Crates = 4; row.CrateHits = "1"; row.CrateLayout = "@#.....#/......./......./......./......./......./......./......./#.....#";
+                // 12-01 v2 (Spencer: "make the objectives keep dropping even if they are destroyed ... into these one slots"): each corner is
+                // now a BOOK TRAY - three books in one slot, one flies to the goal per tome, 12 to collect. A true "new piece falls
+                // into the slot" respawn is NOT built: both goal counts are read from what is left on the board, and a piece under a
+                // fixed one cannot be refilled by the fall - that needs a planned change, not a patch.
+                row.Name = "Tome Corners"; row.Shape = "corners"; row.Moves = 20; row.StartTnt = -1; row.TomeLen = 4; row.NoRefill = "0,6";
+                row.Crates = 4; row.CrateHits = "1"; row.CrateLayout = "@r.....y/......./......./......./......./......./......./......./g.....r";
             }
             if (n == 10)
             {   // ANCHOR BLOCKS, first look (12-01): Spencer's indestructible harbour piece ('A'), five of them standing alone so no
@@ -1241,6 +1265,12 @@ namespace WordDrop
                       if (d != null && d.IsRainGold) gm.GetTile(x, y)?.SetRainGold(true);   // Gold Rush gold board (10-30)
                       if (d != null && d.IsDropTarget) gm.GetTile(x, y)?.SetDropTargetVisual(true); }
                     WDLog.Log($"[FullBoard] fresh FULL board for LEVEL {stage} — {keep.Count} planted cell(s), {scrubbed} accidental word cell(s) redrawn");
+                    // 12-01 (Spencer on level 51: "the ice had already been broken"): the ice is spawned once per stage (s_icedStage), but a
+                    // SECOND load of the same level - the level jump applies twice, and so does home > Play after a jump - built a brand-new
+                    // board and then skipped the ice because the stage had "already been iced". His log: first load "ice 3/2", every
+                    // later load "ice 0/2" - the frozen J and Z Z were plain letters, so JAZZ could never be the lock. A fresh board
+                    // has no ice, so the guard is cleared here and the spawn below runs again.
+                    s_icedStage = -1;
                 }
                 else {
                 RulesEngine.SetBoardShape(null);

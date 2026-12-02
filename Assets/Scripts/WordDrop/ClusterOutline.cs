@@ -442,8 +442,17 @@ namespace WordDrop
         /// quick lift-and-fade. false = the old soft pop.</summary>
         public static bool WORD_POP_PUNCH = true;
         public static float PUNCH_IN = 0.11f, PUNCH_SETTLE = 0.16f, PUNCH_HOLD = 0.34f, PUNCH_OUT = 0.26f, PUNCH_OVER = 1.32f, PUNCH_TILT = 7f;
-        private System.Collections.IEnumerator PunchPop(GameObject go, Vector3 at, float halfW, float halfH, System.Action<float> setAlpha)
+        // 12-02 GOAL WORDS PUNCH HARDER (Spencer: "the punch out of the icons and their badges when they first show on the screen ...
+        // could we add this punch to the word pop ups that are important ones that caused objective explosions ... and are coloured
+        // differently ... just so these words look a bit punchier"). A gold (goal) word now enters like a chest reward: it grows from
+        // NOTHING to a bigger overshoot, springs back THROUGH its size and settles, and its goal picture pops in a beat behind it.
+        // Ordinary words are untouched. GOLD_PUNCH false = gold words punch like the rest.
+        public static bool GOLD_PUNCH = true; public static float GOLD_OVER = 1.55f, GOLD_IN = 0.14f, GOLD_SETTLE = 0.30f;
+        private System.Collections.IEnumerator PunchPop(GameObject go, Vector3 at, float halfW, float halfH, System.Action<float> setAlpha, bool gold = false, Transform late = null)
         {
+            gold = gold && GOLD_PUNCH; float inDur = gold ? GOLD_IN : PUNCH_IN, setDur = gold ? GOLD_SETTLE : PUNCH_SETTLE, over = gold ? GOLD_OVER : PUNCH_OVER, from = gold ? 0f : 0.35f;
+            Vector3 lateBase = late != null ? late.localScale : Vector3.one; if (!gold) late = null; if (late != null) late.localScale = Vector3.zero;
+            System.Func<float, float> spring = k => k <= 0f ? 0f : k >= 1f ? 1f : 1f + 0.30f * Mathf.Sin(k * Mathf.PI) * (1f - k) * 2.2f - Mathf.Pow(1f - k, 3f);   // ChestRewardModal.LandPop's curve
             float G = POP_GROW;
             var tr = go.transform;
             float tilt = (UnityEngine.Random.value < 0.5f ? -1f : 1f) * PUNCH_TILT;
@@ -464,10 +473,10 @@ namespace WordDrop
             }
             // 1 SLAM in: 35% -> overshoot, stretched wide
             float t = 0f;
-            while (t < PUNCH_IN && go != null)
+            while (t < inDur && go != null)
             {
-                t += Time.unscaledDeltaTime; float k = Mathf.Clamp01(t / PUNCH_IN); float e = 1f - (1f - k) * (1f - k);
-                float sc = Mathf.Lerp(0.35f, PUNCH_OVER, e) * G;
+                t += Time.unscaledDeltaTime; float k = Mathf.Clamp01(t / inDur); float e = 1f - (1f - k) * (1f - k);
+                float sc = Mathf.Lerp(from, over, e) * G;
                 tr.localScale = new Vector3(sc * (1f + 0.12f * e), sc * (1f - 0.10f * e), 1f);
                 tr.localRotation = Quaternion.Euler(0, 0, tilt * e);
                 if (flash != null) { flash.transform.localScale = Vector3.one * halfW * 2f * G * (0.6f + 1.0f * e); flash.color = new Color(1, 1, 1, 0.9f); }
@@ -475,10 +484,11 @@ namespace WordDrop
             }
             // 2 SETTLE: snap back through a squash (tall), wobble the tilt out
             t = 0f;
-            while (t < PUNCH_SETTLE && go != null)
+            while (t < setDur && go != null)
             {
-                t += Time.unscaledDeltaTime; float k = Mathf.Clamp01(t / PUNCH_SETTLE);
-                float sc = Mathf.Lerp(PUNCH_OVER, 1f, k) * G;
+                t += Time.unscaledDeltaTime; float k = Mathf.Clamp01(t / setDur);
+                float sc = (gold ? 1f + (over - 1f) * Mathf.Cos(k * Mathf.PI * 2.5f) * (1f - k) * (1f - k) : Mathf.Lerp(over, 1f, k)) * G;   // gold: springs back through its size
+                if (late != null) late.localScale = lateBase * spring(Mathf.Clamp01((k - 0.15f) / 0.85f));
                 float sq = Mathf.Sin(k * Mathf.PI) * 0.10f;   // tall squash mid-settle
                 tr.localScale = new Vector3(sc * (1f - sq), sc * (1f + sq), 1f);
                 tr.localRotation = Quaternion.Euler(0, 0, tilt * Mathf.Cos(k * Mathf.PI * 1.5f) * (1f - k));
@@ -487,7 +497,7 @@ namespace WordDrop
             }
             if (flash != null) Destroy(flash.gameObject);
             if (go == null) yield break;
-            tr.localScale = Vector3.one * G; tr.localRotation = Quaternion.identity;
+            tr.localScale = Vector3.one * G; tr.localRotation = Quaternion.identity; if (late != null) late.localScale = lateBase;
             // 3 HOLD: still, readable
             yield return new WaitForSecondsRealtime(PUNCH_HOLD);
             // 4 OUT: quick lift + slight grow + fade
@@ -505,7 +515,7 @@ namespace WordDrop
         }
 
         private void AnimatePopTransform(GameObject go, Vector3 at, float halfW, float halfH,
-                                         System.Action<float> setAlpha, bool punch = false)
+                                         System.Action<float> setAlpha, bool punch = false, bool gold = false, Transform late = null)
         {
             const float GROW = POP_GROW;
             float rise = _lastCellSize * 0.95f;
@@ -528,7 +538,7 @@ namespace WordDrop
                 go.transform.position = at;
             }
 
-            if (punch && WORD_POP_PUNCH) { StartCoroutine(PunchPop(go, at, halfW / GROW, halfH / GROW, setAlpha)); return; }
+            if (punch && WORD_POP_PUNCH) { StartCoroutine(PunchPop(go, at, halfW / GROW, halfH / GROW, setAlpha, gold, late)); return; }
             go.transform.localScale = Vector3.one;
             go.transform.DOScale(GROW, 0.30f).SetEase(DG.Tweening.Ease.OutBack, 1.6f);
             if (rise > 0.001f)
@@ -628,7 +638,7 @@ namespace WordDrop
                     float cap = PopLetters.CAP_CELLS * pcell * ps * (pf ? FOUND_POP_SCALE : 1f) / POP_GROW;
                     if (PopLetters.Build(textGO.transform, label, pg, cap, NextPopOrder(), out float phw, out float phh, out var pAlpha) != null)
                     {
-                        AnimatePopTransform(go, at, Mathf.Max(phw, 0.05f), Mathf.Max(phh, 0.05f), pAlpha, true);
+                        AnimatePopTransform(go, at, Mathf.Max(phw, 0.05f), Mathf.Max(phh, 0.05f), pAlpha, true, pg);
                         return;
                     }
                 }
@@ -669,7 +679,7 @@ namespace WordDrop
                     ig.transform.localPosition = new Vector3(tc.x - shift + wext.x + gap + iw * 0.5f, tc.y, 0f);
                     halfW = wext.x + shift;
                 }
-                AnimatePopTransform(go, at, halfW, Mathf.Max(wext.y, 0.05f), v => { if (wt != null) wt.alpha = v; if (wsh != null) wsh.alpha = v; if (gi != null) { var c = gi.color; c.a = v; gi.color = c; } }, true);
+                AnimatePopTransform(go, at, halfW, Mathf.Max(wext.y, 0.05f), v => { if (wt != null) wt.alpha = v; if (wsh != null) wsh.alpha = v; if (gi != null) { var c = gi.color; c.a = v; gi.color = c; } }, true, gold, gi != null ? gi.transform : null);
                 return;
             }
 

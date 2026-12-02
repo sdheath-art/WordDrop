@@ -2099,6 +2099,7 @@ namespace WordDrop
             foreach (var m in words)
             {
                 if (m == null || m.Cells == null || grid == null) continue;
+                if (RulesEngine.Instance != null && RulesEngine.Instance.IsPartialLockWord(m.Cells)) continue;   // 12-01: a word through only some of the lock letters is no word here
                 var w = new WaitingWord { Swap = swapCells, Word = m.Word, Group = _waitGroup, Cells = new List<Vector2Int>(m.Cells), Tiles = new List<Tile>(), Letters = new List<char>() };
                 bool ok = true;
                 foreach (var c in m.Cells) { var t = grid.GetTile(c.x, c.y); if (t == null) { ok = false; break; } w.Tiles.Add(t); w.Letters.Add(t.Letter); }
@@ -2120,6 +2121,7 @@ namespace WordDrop
             bool any = false;
             foreach (var (word, cells) in held)
             {
+                if (RulesEngine.Instance != null && RulesEngine.Instance.IsPartialLockWord(cells)) continue;
                 var tiles = new List<Tile>(); var sb = new System.Text.StringBuilder(); bool ok = true;
                 foreach (var c in cells) { var t = grid.GetTile(c.x, c.y); if (t == null) { ok = false; break; } tiles.Add(t); sb.Append(t.Letter); }
                 string got = sb.ToString(); char[] rv = got.ToCharArray(); System.Array.Reverse(rv);
@@ -2250,7 +2252,10 @@ namespace WordDrop
         private static float s_bonusStartedAt;
         /// <summary>True while the blast is running AND younger than 25s — the Well Done modal waits on this, so a blast
         /// that ever broke mid-way can never soft-lock the level end.</summary>
-        public static bool BonusBlastHoldsModal => BonusBlastRunning && Time.unscaledTime - s_bonusStartedAt < 25f;
+        // 12-01 (Spencer, a level whose LAST move opens the chest: the Well Done card came up over the chest event, and after
+        // Continue the bonus rockets ran on the NEXT level): the 25 s safety cap ran out while the pick-one event was still open,
+        // because the bonus routine was (rightly) waiting for it. The cap no longer counts while a chest event is pending or open.
+        public static bool BonusBlastHoldsModal => BonusBlastRunning && (Time.unscaledTime - s_bonusStartedAt < 25f || (ChestRewardModal.ENABLED && (RulesEngine.ChestsPending > 0 || ChestRewardModal.Open)));
 
         public static bool  BONUS_MIX = true;
         public static int   BONUS_ROCKETS_FIRST = 3;
@@ -2320,6 +2325,7 @@ namespace WordDrop
         {
             var rules = RulesEngine.Instance; var grid = GridManager.Instance;
             WDLog.Log($"[Bonus] start — {rockets} rocket(s) from {movesLeft} move(s) left");
+            int bonusStage = LevelRules.GoalsStage;   // 12-01: the level this bonus belongs to. NOT SurvivalManager.CurrentStageIndex - that advances the moment the level is passed, so the first version of this guard cancelled EVERY bonus (8 wins in a row in his log). GoalsStage only changes when the next level is actually built.
             // TAP = FAST-FORWARD, not abort (2026-10-23 Spencer: "when you hit the bonus stage and click it just completely
             // interupts the bonus and freezes"). The old tap-to-skip cancelled the show before a rocket was placed, silently
             // wiped the specials and paid an estimate — then the board sat still until the modal. Now a tap ends the holds and
@@ -2371,7 +2377,14 @@ namespace WordDrop
             { Tapped(); waited += Time.unscaledDeltaTime; yield return null; }
             // 11-30: a chest opened by the winning move gets its pick-one event BEFORE the win show (it was silently dropped).
             { float cw = 0f; while (cw < 120f && ChestRewardModal.ENABLED && (RulesEngine.ChestsPending > 0 || ChestRewardModal.Open)) { cw += Time.unscaledDeltaTime; yield return null; }
-              if (cw > 0f) { WDLog.Log($"[Chest] the win show waited {cw:F1}s for the chest event"); fast = false; } }
+              if (cw > 0f) { WDLog.Log($"[Chest] the win show waited {cw:F1}s for the chest event"); fast = false; s_bonusStartedAt = Time.unscaledTime; } }
+            // 12-01: if the level moved on while this routine was waiting, there is no bonus to run - never fire it on another board.
+            if (LevelRules.GoalsStage != bonusStage)
+            {
+                WDLog.Log("[Bonus] cancelled - the level changed while the bonus was waiting");
+                if (skipHint != null) { HideBonusSkipHint(skipHint); skipHint = null; }
+                if (fast && Time.timeScale > 1f) Time.timeScale = 1f; BonusBlastRunning = false; yield break;
+            }
             // 11-30 (Spencer): a chest still CLOSED when the level is passed is forfeit - it poofs away in smoke before the bonus.
             { var rl = RulesEngine.Instance; var gmx = GridManager.Instance;
               if (rl != null && gmx != null)

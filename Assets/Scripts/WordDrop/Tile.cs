@@ -3745,6 +3745,12 @@ namespace WordDrop
         public void SetCrateStamp(string s)
         {
             s = s ?? ""; if (CrateStamp == s) return; CrateStamp = s;
+            // 12-01 LOCKED CHEST (Spencer: "you cant even see the +5 on the chest" -> colour-coded chests + the locked-tile padlock with
+            // the number on it; he picked mock B): a stamp like "5+" is a chest that needs a word of that many letters. The chest is
+            // drawn silver (5) or red (6 and up), a gold padlock sits on its top-right corner, and the number is on the padlock.
+            bool lockStamp = s.Length >= 2 && s[s.Length - 1] == '+' && int.TryParse(s.Substring(0, s.Length - 1), out int lockLen);
+            SetChestLockLook(lockStamp ? int.Parse(s.Substring(0, s.Length - 1)) : 0);
+            if (lockStamp) s = "";   // the number is painted on the padlock picture (chest_lock_N) - the game's text styling would not give it a heavy stroke
             if (s.Length == 0) { if (_stampTMP != null) _stampTMP.gameObject.SetActive(false); return; }
             if (_stampTMP == null)
             {
@@ -3754,7 +3760,36 @@ namespace WordDrop
                 _stampTMP.rectTransform.sizeDelta = new Vector2(4f, 4f); _stampTMP.sortingOrder = 9;
                 _stampTMP.color = STAMP_COLOR; _stampTMP.outlineColor = STAMP_EDGE; _stampTMP.outlineWidth = 0.28f;
             }
-            _stampTMP.fontSize = s.Length > 1 ? STAMP_SIZE * 0.72f : STAMP_SIZE; _stampTMP.text = s; _stampTMP.gameObject.SetActive(true);
+            _stampTMP.fontSize = lockStamp ? CHEST_LOCK_NUM_SIZE : s.Length > 1 ? STAMP_SIZE * 0.72f : STAMP_SIZE; _stampTMP.text = s; _stampTMP.gameObject.SetActive(true);
+            _stampTMP.transform.localPosition = lockStamp ? new Vector3(0.24f, 0.146f, -0.03f) : new Vector3(0f, 0.02f, -0.02f);
+            _stampTMP.outlineColor = lockStamp ? CHEST_LOCK_NUM_EDGE : STAMP_EDGE;
+            _stampTMP.color = lockStamp ? CHEST_LOCK_NUM_COLOR : STAMP_COLOR; _stampTMP.outlineWidth = lockStamp ? 0.34f : 0.28f;
+            // the game's text pass (RkText) restyles every outlined label to a thin 4% edge; the padlock number asks for its own even, heavy one
+            if (lockStamp) RkText.Custom(_stampTMP, 0.13f, 0f, 0f); else RkText.Custom(_stampTMP, RkText.STROKE, RkText.DX, RkText.DY);
+            // the label used a fixed order of 9: on any row above the second it sat BEHIND its own piece (the chest's "5+" could not be seen)
+            if (_spriteRenderer != null) _stampTMP.sortingOrder = _spriteRenderer.sortingOrder + 3;
+        }
+        public static float CHEST_LOCK_NUM_SIZE = 3.9f; public static Color CHEST_LOCK_NUM_EDGE = new Color(0.07f, 0.11f, 0.36f, 1f), CHEST_LOCK_NUM_COLOR = Color.white;   /* then "why not just do the white with the stroke on it?" -> white, navy stroke */   // 12-01 (Spencer: "the 5 isnt very visible" - it was cream on a gold padlock): navy like the tile letters, pale gold edge, a size up
+        private SpriteRenderer _chestSkin, _chestLock; private static Sprite s_chestSilver, s_chestRed, s_chestLockSprite; private static bool s_chestLockTried;
+        private static readonly System.Collections.Generic.Dictionary<int, Sprite> s_chestLockNum = new System.Collections.Generic.Dictionary<int, Sprite>();
+        private void SetChestLockLook(int len)
+        {
+            if (len <= 0) { if (_chestSkin != null) _chestSkin.gameObject.SetActive(false); if (_chestLock != null) _chestLock.gameObject.SetActive(false); return; }
+            if (!s_chestLockTried)
+            {
+                s_chestLockTried = true;
+                Sprite Load(string n) { var t = Resources.Load<Texture2D>(n); return t != null ? Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), t.width) : null; }
+                s_chestSilver = Load("Blockers/chest_silver"); s_chestRed = Load("Blockers/chest_red"); s_chestLockSprite = Load("Blockers/chest_lock");
+            }
+            int baseOrder = _spriteRenderer != null ? _spriteRenderer.sortingOrder : 9;
+            SpriteRenderer Make(string n, float z) { var go = new GameObject(n); go.transform.SetParent(transform, false); go.transform.localPosition = new Vector3(0f, 0f, z); var r = go.AddComponent<SpriteRenderer>(); if (_spriteRenderer != null) r.sortingLayerID = _spriteRenderer.sortingLayerID; return r; }
+            if (_chestSkin == null) _chestSkin = Make("ChestSkin", -0.01f);
+            if (_chestLock == null) _chestLock = Make("ChestLock", -0.02f);
+            _chestSkin.sprite = len >= 6 ? s_chestRed : s_chestSilver; _chestSkin.sortingOrder = baseOrder + 1; _chestSkin.gameObject.SetActive(_chestSkin.sprite != null);
+            int li = Mathf.Clamp(len, 4, 8);
+            if (!s_chestLockNum.TryGetValue(li, out var numbered)) { var nt = Resources.Load<Texture2D>("Blockers/chest_lock_" + li); numbered = nt != null ? Sprite.Create(nt, new Rect(0, 0, nt.width, nt.height), new Vector2(0.5f, 0.5f), nt.width) : null; s_chestLockNum[li] = numbered; }
+            var lockSprite = numbered != null ? numbered : s_chestLockSprite;
+            _chestLock.sprite = lockSprite; _chestLock.sortingOrder = baseOrder + 2; _chestLock.gameObject.SetActive(lockSprite != null);
         }
         public static string StampFor(RulesCellData d) => d == null || !d.IsStone ? "" : d.CrateLetter != '\0' ? d.CrateLetter.ToString() : (SurvivalManager.FullBoardActive && d.RequiredWordLength > 0 && RulesEngine.IsChest(d.CrateKind)) ? d.RequiredWordLength + "+" : "";
         private static readonly Sprite[] s_kind = new Sprite[6]; private static bool s_kindTried;

@@ -58,11 +58,27 @@ namespace WordDrop
         public static bool CHEST_GLOW = true;    // 11-27: the chest glows again - with the REWARD glow (soft blob + tightened rays), which Spencer liked ("should we add this glow on the chest as well ... starts to glow when ... the screen dims")
         private float _glowTarget, _glowBoost;    // steady brightness for the stage; extra from each straining heave
         private RawImage _chest, _front, _seam, _seamRays; private RectTransform _coins, _glowLayer, _numLayer; private TMPro.TextMeshProUGUI _title, _hint; private Button _openBtn;
-        private const float CHEST = 250f, FRONT_CUT = 0.46f, MOUTH_Y = 0.272f;   // FRONT_CUT: share of the open-chest art below its mouth
+        // 12-02 (Spencer: "the rays cut off inside the middle of the chest rather than looking like they are coming from inside the chest ...
+        // just being cut off on the art in the wrong place"): MOUTH_Y was 0.272 - the beams began on the LID's lining, above the hinge. It
+        // is now inside the lower box (art row ~292 of 512), and the front is a shaped picture (lip + padlock, tools/make_chest_glow_art.py)
+        // instead of a straight cut at the hinge, so beams, coins and the inner glow all rise from behind the lip.
+        private const float CHEST = 250f, MOUTH_Y = 0.253f;
+        // 12-02 (Spencer: "one thing that bugs me is the rays which are spiky and sticking out too much"): the ray burst is smaller
+        // than its halo (it was 0.95 on the rewards, 1.07 behind the chest) and fainter, so the spikes stay inside the soft glow.
+        public static float RAYS_SIZE = 0.80f, RAYS_ALPHA = 0.90f;   // then he picked mock A (Screenshots/rays_MOCK.png): the SOFT ray picture, UI/Chest/glow_rays_soft (tools/make_soft_rays.py) - broad shafts, tips faded early
+        public static bool BEAM_SOFT_EDGE = false;   // 12-02 Spencer saw the soft-edged beams: "naw go back to the laser look" - off. true = the diffused version
+        public static float BEAM_SOFT = 1.6f, BEAM_CORE = 0.70f;   // how gradually a hot beam fades to its edge (higher = softer, thinner-looking) and how strong its white core is
+        public static bool BEAM_HOT = true;   // the three beams: glow recipe (deep body, lighter band, white-hot core, additive) or the old flat bars
+        public static bool SHOCK_RAYS = false; public static float SHOCK_MAX = 2.8f;   // the burst as the lid opens: rays or a plain soft puff, and how far the puff swells (x 300 units)
+        public static float REWARD_GLOW_SIZE = 0.80f;   // 12-02 Spencer: the reward glows "scaled a bit smaller so its not so loud" - mock A (Screenshots/reward_glow_size_MOCK.png). 1 = the old size
+        public static float HOT_RING = 0.86f, HOT_HEART = 0.66f;   // the reward glow's lighter ring and white heart, as shares of the halo's size
+        public static float COIN_LIFT = 6f;   // the coin fountain starts this far above the beams' origin (units; the chest is 250 tall)
+        private RectTransform _coinsBack; private const float COIN_CLEAR = 40f;   // a coin this far above its start is clear of the lip and the padlock
+        private RectTransform _inner; private CanvasGroup _innerCg; private RawImage _sheet; private readonly RawImage[] _flame = new RawImage[3]; private readonly List<RawImage> _twinkle = new List<RawImage>();
         private readonly RectTransform[] _beam = new RectTransform[3]; private readonly List<RectTransform>[] _reel = { new List<RectTransform>(), new List<RectTransform>(), new List<RectTransform>() };
         private readonly GameObject[] _landed = new GameObject[3];
         private Reward[] _rolled; private bool _spinning, _skip; private int _stage;   // 0 closed, 1 spinning, 2 pick
-        private static Texture2D s_shadeTex; private static Texture2D s_beamTex, s_burstTex, s_discTex; private static Texture2D[] s_icons;
+        private static Texture2D s_shadeTex; private static Texture2D s_beamTex, s_beamSoftTex, s_burstTex, s_discTex; private static Texture2D[] s_icons;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
@@ -93,11 +109,17 @@ namespace WordDrop
         private static GameObject s_hover; private Vector2 _home;
         public static float WAIT_SCALE = 0.86f, HOVER_SCALE = 2.6f;   // the waiting chest's size (1 = its size on the spot); the board chest's hover size in cells
         public static void ClearHover() { if (s_hover != null) { Destroy(s_hover); s_hover = null; } }
-        public static void BoardChestOpened(Vector3 world, float cell)
+        // 12-01 (Spencer: "i open the chest but the chest changed colour back to blue. i think it should stay the colour it is"): a
+        // word-length chest is silver (5) or red (6+) on the board; the chest that leaps off the board and opens keeps that colour.
+        public static int LockSkin;   // 0 = the blue chest, 5 = silver, 6+ = red (set when a board chest opens)
+        private static string SkinName(string baseName) => LockSkin >= 6 ? baseName + "_red" : LockSkin >= 5 ? baseName + "_silver" : baseName;
+        private static Texture2D ChestTex(string baseName) => Resources.Load<Texture2D>(SkinName(baseName)) ?? Resources.Load<Texture2D>(baseName);
+        public static void BoardChestOpened(Vector3 world, float cell, int lockLen = 0)
         {
             if (s_inst == null) Boot();
             if (s_hover != null) Destroy(s_hover);
-            var tex = Resources.Load<Texture2D>("Blockers/chest"); if (tex == null) return;
+            LockSkin = lockLen;
+            var tex = ChestTex("Blockers/chest"); if (tex == null) return;
             s_hover = new GameObject("ChestHover"); s_hover.transform.position = world + new Vector3(0f, 0f, -3f);
             var sr = s_hover.AddComponent<SpriteRenderer>(); sr.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), tex.width); sr.sortingOrder = 300;   // 11-27 Spencer: above EVERYTHING on the board - the word pop-ups are 100, the flying coins / stars 201-205
             LoadArt();
@@ -106,7 +128,7 @@ namespace WordDrop
             // chest. The old gold bubble-pop burst (WordDropFX.PlayChestCoinBurst) and the hard starburst ring are gone.
             var add = Shader.Find("WordDrop/AdditiveSprite") ?? Shader.Find("Sprites/Default"); var addMat = add != null ? new Material(add) : null;
             var ring = new GameObject("Glow"); ring.transform.SetParent(s_hover.transform, false); ring.transform.localPosition = new Vector3(0f, 0f, 0.01f);
-            var rt2 = Resources.Load<Texture2D>("UI/Chest/glow_rays") ?? s_burstTex;
+            var rt2 = Resources.Load<Texture2D>("UI/Chest/glow_rays_soft") ?? Resources.Load<Texture2D>("UI/Chest/glow_rays") ?? s_burstTex;   // 12-02: the soft shafts here too
             var rr = ring.AddComponent<SpriteRenderer>(); rr.sprite = Sprite.Create(rt2, new Rect(0, 0, rt2.width, rt2.height), new Vector2(0.5f, 0.5f), rt2.width); rr.sortingOrder = 299; rr.color = new Color(1f, 0.88f, 0.5f, 0f);
             var softGO = new GameObject("Soft"); softGO.transform.SetParent(ring.transform, false);
             var ss = softGO.AddComponent<SpriteRenderer>(); ss.sprite = ProgressComet.GlowSprite; ss.sortingOrder = 298; ss.color = new Color(1f, 0.85f, 0.45f, 0f);
@@ -166,6 +188,9 @@ namespace WordDrop
         {
             if (s_beamTex != null) return;
             s_beamTex = Tex(64, 256, (u, v) => { float w = Mathf.Lerp(0.22f, 1f, Mathf.Pow(v, 0.55f)), e = 1f - Mathf.Abs(u - 0.5f) * 2f / w; return new Color(1f, 1f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(e) * 1.5f) * Mathf.Lerp(1f, 0.55f, v)); });   // a cone: narrow at the chest's mouth, widening upward
+            // 12-02 (Spencer on the hot beams: "less like hard lasers and more diffused to a softer edge gradually"): the same cone, but its
+            // brightness falls away smoothly from the centre line all the way to the edge (no flat-topped bar), for BEAM_HOT's three layers.
+            s_beamSoftTex = Tex(64, 256, (u, v) => { float w = Mathf.Lerp(0.22f, 1f, Mathf.Pow(v, 0.55f)), e = Mathf.Clamp01(1f - Mathf.Abs(u - 0.5f) * 2f / w); return new Color(1f, 1f, 1f, Mathf.Pow(e, BEAM_SOFT) * e * (3f - 2f * e) * Mathf.Lerp(1f, 0.55f, v)); });
             s_burstTex = Tex(128, 128, (u, v) =>
             {
                 float dx = u - 0.5f, dy = v - 0.5f, r = Mathf.Sqrt(dx * dx + dy * dy) * 2f, ang = Mathf.Atan2(dy, dx);
@@ -238,24 +263,49 @@ namespace WordDrop
             var origin = new Vector2(0.5f, MOUTH_Y);   // the open chest's mouth
             // the chest's glow: the same two layers as a reward's (additive soft blob + the tightened ray burst), gold, behind the chest.
             // One coroutine (ChestGlowLoop) keeps it under the chest wherever it goes and eases it to the stage's brightness.
-            var glow = Pic("Glow", _root, new Vector2(0.5f, 0.27f), new Vector2(600f, 600f), Resources.Load<Texture2D>("UI/Chest/glow_rays") ?? s_burstTex, new Color(1f, 0.88f, 0.5f, 0f)); glow.name = "ChestGlow";
+            var glow = Pic("Glow", _root, new Vector2(0.5f, 0.27f), new Vector2(560f * RAYS_SIZE, 560f * RAYS_SIZE), Resources.Load<Texture2D>("UI/Chest/glow_rays_soft") ?? Resources.Load<Texture2D>("UI/Chest/glow_rays") ?? s_burstTex, new Color(1f, 0.88f, 0.5f, 0f)); glow.name = "ChestGlow";
             {
                 var soft = ProgressComet.AddFx(glow.rectTransform, ProgressComet.GlowSprite, new Color(1f, 0.85f, 0.45f, 0f), 560f); soft.name = "Soft"; soft.raycastTarget = false;
                 soft.rectTransform.anchorMin = soft.rectTransform.anchorMax = new Vector2(0.5f, 0.5f); soft.rectTransform.anchoredPosition = Vector2.zero;
                 if (soft.material != null) glow.material = soft.material;
+                // 12-02 (Spencer: "add the same effect to the glow on the chest before exploding as well"): the reward glow's lighter
+                // ring and white-hot heart, behind the closed chest too. ChestGlowLoop drives their brightness with the rest.
+                for (int g = 0; g < 2; g++)
+                {
+                    var hot = ProgressComet.AddFx(glow.rectTransform, ProgressComet.GlowSprite, Color.clear, 560f * (g == 0 ? HOT_RING : HOT_HEART)); hot.name = g == 0 ? "Ring" : "Heart"; hot.raycastTarget = false;
+                    hot.rectTransform.anchorMin = hot.rectTransform.anchorMax = new Vector2(0.5f, 0.5f); hot.rectTransform.anchoredPosition = Vector2.zero;
+                }
             }
-            _chest = Pic("Chest", _root, new Vector2(0.5f, 0.27f), new Vector2(CHEST, CHEST), Resources.Load<Texture2D>("Blockers/chest"), Color.white);
-            Color[] beamCol = { new Color(0.78f, 0.36f, 1f, 0.75f), new Color(0.45f, 0.42f, 1f, 0.75f), new Color(0.78f, 0.36f, 1f, 0.75f) };
+            _chest = Pic("Chest", _root, new Vector2(0.5f, 0.27f), new Vector2(CHEST, CHEST), ChestTex("Blockers/chest"), Color.white);
+            // 12-02 (Spencer: "keep the same colour idea of the 3 rays exploding out of the chest but change the look of them to match our
+            // scene ... the hot center glow on them"): the beams were flat see-through bars with a faint pale stripe. BEAM_HOT = the
+            // glow recipe: a deep purple / indigo body, a lighter band inside it and a white-hot core, all blended as LIGHT (additive).
+            // false = the old flat beams.
+            Color[] beamCol = BEAM_HOT ? new[] { new Color(0.62f, 0.20f, 1f, 0.80f), new Color(0.30f, 0.26f, 1f, 0.80f), new Color(0.62f, 0.20f, 1f, 0.80f) }
+                                       : new[] { new Color(0.78f, 0.36f, 1f, 0.75f), new Color(0.45f, 0.42f, 1f, 0.75f), new Color(0.78f, 0.36f, 1f, 0.75f) };
+            Color[] beamMid = { new Color(0.88f, 0.60f, 1f, 0.60f), new Color(0.62f, 0.64f, 1f, 0.60f), new Color(0.88f, 0.60f, 1f, 0.60f) };
+            Material beamAdd = null; if (BEAM_HOT) { var bp = ProgressComet.AddFx(_root, ProgressComet.GlowSprite, Color.clear, 4f); beamAdd = bp.material; Destroy(bp.gameObject); }
             for (int i = 0; i < 3; i++)
             {
-                var ri = Pic("Beam" + i, _root, origin, new Vector2(BEAM_W, 0f), s_beamTex, beamCol[i], new Vector2(0.5f, 0f));
+                bool softEdge = BEAM_HOT && BEAM_SOFT_EDGE && s_beamSoftTex != null; var bt = softEdge ? s_beamSoftTex : s_beamTex;
+                var ri = Pic("Beam" + i, _root, origin, new Vector2(BEAM_W, 0f), bt, beamCol[i], new Vector2(0.5f, 0f));
                 _beam[i] = ri.rectTransform; _beam[i].localRotation = Quaternion.Euler(0f, 0f, (1 - i) * BEAM_ANGLE);
-                var core = Pic("Core", _beam[i], new Vector2(0.5f, 0f), Vector2.zero, s_beamTex, new Color(1f, 0.97f, 0.9f, 0.5f)); core.rectTransform.anchorMin = new Vector2(0.32f, 0f); core.rectTransform.anchorMax = new Vector2(0.68f, 1f); core.rectTransform.offsetMin = core.rectTransform.offsetMax = Vector2.zero;
+                if (BEAM_HOT)
+                {
+                    var mid = Pic("Mid", _beam[i], new Vector2(0.5f, 0f), Vector2.zero, bt, beamMid[i]); mid.rectTransform.anchorMin = new Vector2(softEdge ? 0.14f : 0.20f, 0f); mid.rectTransform.anchorMax = new Vector2(softEdge ? 0.86f : 0.80f, 1f); mid.rectTransform.offsetMin = mid.rectTransform.offsetMax = Vector2.zero;
+                    if (beamAdd != null) { ri.material = beamAdd; mid.material = beamAdd; }
+                }
+                var core = Pic("Core", _beam[i], new Vector2(0.5f, 0f), Vector2.zero, bt, BEAM_HOT ? new Color(1f, 0.98f, 0.92f, softEdge ? BEAM_CORE : 0.95f) : new Color(1f, 0.97f, 0.9f, 0.5f)); core.rectTransform.anchorMin = new Vector2(softEdge ? 0.26f : BEAM_HOT ? 0.37f : 0.32f, 0f); core.rectTransform.anchorMax = new Vector2(softEdge ? 0.74f : BEAM_HOT ? 0.63f : 0.68f, 1f); core.rectTransform.offsetMin = core.rectTransform.offsetMax = Vector2.zero;
+                if (BEAM_HOT && beamAdd != null) core.material = beamAdd;
                 for (int k = 0; k < 9; k++) { var ic = Pic("Reel", _beam[i], new Vector2(0.5f, 0f), new Vector2(92f, 92f), s_icons[0], Color.white); ic.gameObject.SetActive(false); _reel[i].Add(ic.rectTransform); }
             }
             // the FRONT of the open chest again, over the beams, so the light comes out of its mouth and not through its box
-            _front = Pic("ChestFront", _root, new Vector2(0.5f, 0.27f), new Vector2(CHEST, CHEST * FRONT_CUT), Resources.Load<Texture2D>("Blockers/chest_open"), Color.white, new Vector2(0.5f, 0.5f / FRONT_CUT));
-            _front.uvRect = new Rect(0f, 0f, 1f, FRONT_CUT); _front.gameObject.SetActive(false);
+            // 12-02 (Spencer's screenshot: coins "still spawning on top of the top notch of the lock"): the coin layer is drawn over the
+            // chest's front, so a newborn coin covered the padlock however high it started. Coins are now BORN in this layer, behind
+            // the front, and move to the front layer once they have risen clear of the lip (StepCoins) - they come out of the chest.
+            _coinsBack = Node("CoinsBack", _root, new Vector2(0.5f, MOUTH_Y), Vector2.zero, new Vector2(0.5f, 0.5f)); _coinsBack.anchoredPosition = new Vector2(0f, COIN_LIFT);
+            _front = Pic("ChestFront", _root, new Vector2(0.5f, 0.27f), new Vector2(CHEST, CHEST), ChestTex("Blockers/chest_open_front"), Color.white);
+            _front.gameObject.SetActive(false);
             // the lid-seam light: children of the closed chest so they squash and hop with it. Seam = a wide, very thin soft line at the
             // lid's edge (about 55% up the closed-chest art); rays = the upper half of the soft ray texture, fanning up from the crack.
             {
@@ -266,12 +316,36 @@ namespace WordDrop
                 _seam = Pic("Seam", _chest.transform, new Vector2(0.5f, 0.56f), new Vector2(CHEST * 0.80f, 16f), glowTex, new Color(1f, 0.96f, 0.72f, 0f));
                 if (add != null) { _seam.material = add; _seamRays.material = add; }
             }
-            _coins = Node("Coins", _root, new Vector2(0.5f, MOUTH_Y), Vector2.zero, new Vector2(0.5f, 0.5f));
+            // 12-02 THE GLOW INSIDE (Spencer's Royal Match recording, mock Screenshots/chest_glow_MOCK.png approved): the lid's lining lit
+            // orange, licks of gold flickering up off a white-hot sheet in the mouth, a few twinkles. Children of the chest (they pop
+            // with it), drawn before the beams and the front. All art is baked 1:1 over chest_open (tools/make_chest_glow_art.py).
+            {
+                var probe = ProgressComet.AddFx(_root, ProgressComet.GlowSprite, Color.clear, 4f); var add = probe.material; Destroy(probe.gameObject);
+                var full = new Vector2(CHEST, CHEST); var mid = new Vector2(0.5f, 0.5f);
+                _inner = Node("InnerGlow", _chest.transform, mid, full, mid); _innerCg = _inner.gameObject.AddComponent<CanvasGroup>(); _innerCg.alpha = 0f; _innerCg.blocksRaycasts = false; _innerCg.interactable = false;
+                Pic("Lid", _inner, mid, full, Resources.Load<Texture2D>("UI/Chest/inner_lid"), Color.white);
+                const float PIV = 0.43f;   // the mouth's height in the art: the licks stretch up from there
+                for (int k = 0; k < 3; k++)
+                {
+                    _flame[k] = Pic("Flame" + k, _inner, mid, full, Resources.Load<Texture2D>("UI/Chest/inner_flame_" + "abc"[k]), Color.white, new Vector2(0.5f, PIV));
+                    _flame[k].rectTransform.anchoredPosition = new Vector2(0f, (PIV - 0.5f) * CHEST); if (add != null) _flame[k].material = add;
+                }
+                _sheet = Pic("Sheet", _inner, mid, full, Resources.Load<Texture2D>("UI/Chest/inner_sheet"), Color.white); if (add != null) _sheet.material = add;
+                _twinkle.Clear(); var starTex = Resources.Load<Texture2D>("Particles/flare_star");
+                float[] tw = { -113f, 18f, -105f, 57f, 111f, -2f, 115f, 52f, -117f, -36f, 119f, -51f, -59f, 88f, 73f, 93f, -59f, 13f, 29f, 22f, 68f, 8f, -15f, 30f };
+                for (int k = 0; k + 1 < tw.Length && starTex != null; k += 2)
+                {
+                    var st = Pic("Twinkle", _inner, mid, Vector2.one * (k < 16 ? 26f : 17f), starTex, new Color(1f, 0.87f, 0.55f, 0f)); st.rectTransform.anchoredPosition = new Vector2(tw[k], tw[k + 1]);
+                    if (add != null) st.material = add; _twinkle.Add(st);
+                }
+                _inner.gameObject.SetActive(false);
+            }
+            _coins = Node("Coins", _root, new Vector2(0.5f, MOUTH_Y), Vector2.zero, new Vector2(0.5f, 0.5f)); _coins.anchoredPosition = new Vector2(0f, COIN_LIFT);   // 12-02 Spencer: "the point of coin particle vfx needs to be raised by just a hair"
             // 11-27 (Spencer: the title, then "same with the words rare or epic", were fading under the glow): EVERY reward's glow lives in
             // this one layer, drawn before any reward - so no glow can ever cover a neighbour's icon, number or Rare / Epic tag.
             _glowLayer = Node("RewardGlows", _root, new Vector2(0.5f, MOUTH_Y), Vector2.zero, new Vector2(0.5f, 0.5f));
             _title = Txt("Title", _root, new Vector2(0.5f, 0.90f), new Vector2(500f, 70f), "", 66, Color.white, true);   // 11-27 Spencer: "remove the Treasure title" - the title only appears for the pick
-            _hint = Txt("Hint", _root, new Vector2(0.5f, 0.115f), new Vector2(500f, 44f), "Tap to open", 36, Color.white);
+            _hint = Txt("Hint", _root, new Vector2(0.5f, 0.115f), new Vector2(500f, 44f), "Tap to Open", 36, Color.white);
             var ob = Node("BtnClaimOpen", _root, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(0.5f, 0.5f)); ob.anchorMin = Vector2.zero; ob.anchorMax = Vector2.one; ob.offsetMin = ob.offsetMax = Vector2.zero;   // tap anywhere   // "Claim": the visible test bot presses it
             var obi = ob.gameObject.AddComponent<Image>(); obi.color = new Color(1f, 1f, 1f, 0f);
             _openBtn = ob.gameObject.AddComponent<Button>(); _openBtn.transition = Selectable.Transition.None; _openBtn.onClick.AddListener(() => { if (_stage == 0) StartCoroutine(Spin()); });
@@ -352,7 +426,7 @@ namespace WordDrop
                 GridManager.Instance?.ShakeBoard(0.3f, 0.3f); yield return null; yield return null;
                 lrt.anchoredPosition = Vector2.zero; _skip = false;
             }
-            var open = Resources.Load<Texture2D>("Blockers/chest_open"); if (open != null) { _chest.texture = open; _front.gameObject.SetActive(true); }
+            var open = ChestTex("Blockers/chest_open"); if (open != null) { _chest.texture = open; _front.gameObject.SetActive(true); if (_inner != null) { _inner.gameObject.SetActive(true); StartCoroutine(InnerGlowLoop()); } }
             if (_seam != null) { _seam.gameObject.SetActive(false); _seamRays.gameObject.SetActive(false); }
             var coinList = new List<RectTransform>(); var coinVel = new List<Vector2>(); var coinFrame = new List<float>(); float coinAcc = 0f;
             var crt = _chest.rectTransform; crt.localRotation = Quaternion.identity; crt.anchoredPosition = Vector2.zero;
@@ -363,7 +437,16 @@ namespace WordDrop
             // blasts out from the chest, and the board behind gets a knock.
             var flash = Node("Flash", _root, Vector2.zero, Vector2.zero, new Vector2(0.5f, 0.5f)); flash.anchorMin = Vector2.zero; flash.anchorMax = Vector2.one; flash.offsetMin = flash.offsetMax = Vector2.zero;
             var flashImg = flash.gameObject.AddComponent<Image>(); flashImg.color = Color.white; flashImg.raycastTarget = false;
-            var ring = Pic("Shock", _root, new Vector2(0.5f, MOUTH_Y), new Vector2(300f, 300f), s_burstTex, new Color(1f, 0.95f, 0.75f, 1f));
+            // 12-02 (Spencer, after the soft rays went on the rewards: "would you be able to do the same with the ray effect during the chest
+            // explosion when it scales out?"): the burst that races out as the lid opens was the hard procedural starburst - now the
+            // same soft shafts, additive, in the chest's orange-gold.
+            // Then: "adding the same effect on when the explosion happens though didnt help". His recording shows why: this burst grows to
+            // 6.5x - wider than the screen - so ANY ray picture becomes pale shafts washing over the whole board. SHOCK_RAYS false (the
+            // default now) = no rays at all: a soft puff of orange-gold light that swells to SHOCK_MAX and is gone. true = the soft shafts.
+            var softRays = SHOCK_RAYS ? Resources.Load<Texture2D>("UI/Chest/glow_rays_soft") : (ProgressComet.GlowSprite != null ? ProgressComet.GlowSprite.texture : null);
+            var ring = Pic("Shock", _root, new Vector2(0.5f, MOUTH_Y), new Vector2(300f, 300f), softRays != null ? softRays : s_burstTex, new Color(1f, 0.95f, 0.75f, 1f));
+            if (softRays != null) { var pr = ProgressComet.AddFx(_root, ProgressComet.GlowSprite, Color.clear, 4f); if (pr.material != null) ring.material = pr.material; Destroy(pr.gameObject); }
+            Color shockCol = softRays != null ? new Color(1f, 0.72f, 0.22f, 1f) : new Color(1f, 0.95f, 0.75f, 1f);
             ring.transform.SetSiblingIndex(_chest.transform.GetSiblingIndex());   // behind the chest
             GridManager.Instance?.ShakeBoard(0.3f, 0.35f); WordDropFX.Instance?.PlayScreenFlash(2);
             float t = 0f; var done = new bool[3]; var phase = new float[3]; float speed = 1500f;
@@ -372,7 +455,7 @@ namespace WordDrop
             {
                 float dt = Time.unscaledDeltaTime; t += dt;
                 if (flashImg != null) { float fa = 1f - Mathf.Clamp01((t - 0.06f) / 0.34f); flashImg.color = new Color(1f, 1f, 1f, fa * fa); if (fa <= 0f) { Destroy(flash.gameObject); flashImg = null; } }
-                if (ring != null) { float rk = Mathf.Clamp01(t / 0.55f); ring.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.6f, 6.5f, 1f - Mathf.Pow(1f - rk, 2f)); ring.color = new Color(1f, 0.95f, 0.75f, 1f - rk); ring.rectTransform.localRotation = Quaternion.Euler(0f, 0f, t * 90f); if (rk >= 1f) { Destroy(ring.gameObject); ring = null; } }
+                if (ring != null) { float rk = Mathf.Clamp01(t / 0.55f); ring.rectTransform.localScale = Vector3.one * Mathf.Lerp(0.6f, SHOCK_RAYS ? 6.5f : SHOCK_MAX, 1f - Mathf.Pow(1f - rk, 2f)); ring.color = new Color(shockCol.r, shockCol.g, shockCol.b, 1f - rk); ring.rectTransform.localRotation = Quaternion.Euler(0f, 0f, t * 90f); if (rk >= 1f) { Destroy(ring.gameObject); ring = null; } }
                 float grow = Mathf.Clamp01((t - 0.05f) / 0.22f); float pop = 1f + Mathf.Sin(Mathf.Clamp01(t / 0.34f) * Mathf.PI) * 0.38f; crt.localScale = Vector3.one * pop; _front.rectTransform.localScale = crt.localScale;
                 // COINS (11-27 Spencer: "the coin animation is just flat, you could add the rotation to the coins that we already have ... and they
                 // should all drop off and clear by the time you choose"): the game's own spinning-coin sheet (Coins/coin3d_spin, 6 x 4 frames),
@@ -448,10 +531,35 @@ namespace WordDrop
             }
         }
 
+        /// <summary>12-02: the light inside the open chest. The three sets of licks each breathe on their own beat (never all dark at
+        /// once) and stretch a little as they brighten - that flicker is most of the effect; the sheet pulses; the twinkles blink.</summary>
+        private System.Collections.IEnumerator InnerGlowLoop()
+        {
+            float t = 0f;
+            while (_inner != null && Open)
+            {
+                t += Time.unscaledDeltaTime; _innerCg.alpha = Mathf.Clamp01(t / 0.18f);
+                for (int k = 0; k < 3; k++)
+                {
+                    if (_flame[k] == null) continue;
+                    float w = 0.5f + 0.5f * Mathf.Sin(t * (8.5f + k * 2.7f) + k * 2.1f);
+                    _flame[k].color = new Color(1f, 1f, 1f, 0.30f + 0.70f * w); _flame[k].rectTransform.localScale = new Vector3(1f, 0.85f + 0.35f * w, 1f);
+                }
+                if (_sheet != null) _sheet.color = new Color(1f, 1f, 1f, 0.88f + 0.12f * Mathf.Sin(t * 5.2f));
+                for (int k = 0; k < _twinkle.Count; k++)
+                {
+                    var st = _twinkle[k]; if (st == null) continue;
+                    float b = Mathf.Max(0f, Mathf.Sin(t * (1.9f + (k % 5) * 0.37f) + k * 1.7f)); b *= b;
+                    st.color = new Color(1f, 0.87f, 0.55f, b); st.rectTransform.localScale = Vector3.one * (0.5f + 0.6f * b); st.rectTransform.localRotation = Quaternion.Euler(0f, 0f, t * 20f + k * 31f);
+                }
+                yield return null;
+            }
+        }
         private System.Collections.IEnumerator ChestGlowLoop()
         {
             var tf = _root.Find("ChestGlow"); if (tf == null) yield break;
             var glow = tf.GetComponent<RawImage>(); var soft = tf.Find("Soft") != null ? tf.Find("Soft").GetComponent<Image>() : null; float a = 0f, boost = 0f;
+            var ring = tf.Find("Ring") != null ? tf.Find("Ring").GetComponent<Image>() : null; var heart = tf.Find("Heart") != null ? tf.Find("Heart").GetComponent<Image>() : null;
             while (Open && glow != null && _chest != null)
             {
                 float dt = Time.unscaledDeltaTime, w = Time.unscaledTime;
@@ -463,8 +571,9 @@ namespace WordDrop
                 glow.rectTransform.anchoredPosition = _chest.rectTransform.anchoredPosition;
                 glow.rectTransform.localScale = Vector3.one * size * (0.92f + 0.10f * boost + Mathf.Sin(w * 2.6f) * 0.03f);
                 glow.rectTransform.localRotation = Quaternion.Euler(0f, 0f, w * 16f);
-                glow.color = new Color(1f, 0.88f, 0.5f, v);
-                if (soft != null) { soft.color = new Color(1f, 0.85f, 0.45f, v * 0.8f); soft.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -w * 16f); }
+                glow.color = new Color(1f, 0.69f, 0.16f, v * RAYS_ALPHA);
+                if (ring != null) ring.color = new Color(1f, 0.81f, 0.27f, v * 0.85f); if (heart != null) heart.color = new Color(1f, 0.99f, 0.90f, v);
+                if (soft != null) { soft.color = new Color(1f, 0.50f, 0.04f, v * 0.95f); soft.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -w * 16f); }
                 yield return null;
             }
         }
@@ -474,7 +583,7 @@ namespace WordDrop
         {
             if (s_coinSheet == null) s_coinSheet = Resources.Load<Texture2D>("Coins/coin3d_spin");
             float size = Random.Range(40f, 58f);
-            var c = Pic("Coin", _coins, new Vector2(0.5f, 0.5f), new Vector2(size, size), s_coinSheet != null ? s_coinSheet : s_icons[0], Color.white);
+            var c = Pic("Coin", _coinsBack != null ? _coinsBack : _coins, new Vector2(0.5f, 0.5f), new Vector2(size, size), s_coinSheet != null ? s_coinSheet : s_icons[0], Color.white);
             list.Add(c.rectTransform); vel.Add(new Vector2(Random.Range(-360f, 360f), Random.Range(560f, 1050f))); frame.Add(Random.Range(0f, COIN_COLS * COIN_ROWS));
         }
         private void StepCoins(List<RectTransform> list, List<Vector2> vel, List<float> frame, float dt, bool recycle)
@@ -483,11 +592,12 @@ namespace WordDrop
             {
                 var rt = list[c]; if (rt == null) { list.RemoveAt(c); vel.RemoveAt(c); frame.RemoveAt(c); continue; }
                 var v = vel[c]; v.y -= 1900f * dt; vel[c] = v; rt.anchoredPosition += v * dt;
+                if (rt.parent == _coinsBack && (rt.anchoredPosition.y > COIN_CLEAR || v.y <= 0f)) rt.SetParent(_coins, false);   // out of the chest: in front of it from here on
                 frame[c] = (frame[c] + 26f * dt) % (COIN_COLS * COIN_ROWS);   // the spin
                 if (s_coinSheet != null) { int f = (int)frame[c], col = f % COIN_COLS, row = f / COIN_COLS; rt.GetComponent<RawImage>().uvRect = new Rect(col / (float)COIN_COLS, 1f - (row + 1) / (float)COIN_ROWS, 1f / COIN_COLS, 1f / COIN_ROWS); }
                 if (rt.anchoredPosition.y < -430f)
                 {
-                    if (recycle) { rt.anchoredPosition = Vector2.zero; vel[c] = new Vector2(Random.Range(-360f, 360f), Random.Range(560f, 1050f)); }
+                    if (recycle) { if (_coinsBack != null) rt.SetParent(_coinsBack, false); rt.anchoredPosition = Vector2.zero; vel[c] = new Vector2(Random.Range(-360f, 360f), Random.Range(560f, 1050f)); }
                     else { Destroy(rt.gameObject); list.RemoveAt(c); vel.RemoveAt(c); frame.RemoveAt(c); }
                 }
             }
@@ -525,11 +635,23 @@ namespace WordDrop
             // the boosters so it matches the look of our game"): the booster reveal card's glow - ProgressComet's soft ADDITIVE warm-gold
             // halo (MechanicSplash uses it behind a new power-up), with the game's soft ray texture (Particles/vfx_rays) turning slowly
             // inside it. Gold for every tier; rare / epic are bigger and brighter (the plate carries the tier colour).
-            float burst = r.tier == 0 ? 330f : r.tier == 1 ? 400f : 470f;
-            var halo = ProgressComet.AddFx(_glowLayer, ProgressComet.GlowSprite, r.tier == 0 ? new Color(1f, 0.85f, 0.45f, 0.75f) : r.tier == 1 ? new Color(0.35f, 0.95f, 1f, 0.8f) : new Color(1f, 0.72f, 0.3f, 1f), burst);   // rare = CYAN (11-27 Spencer: "maybe try cyan?") - violet vanished into the violet beams
+            float burst = (r.tier == 0 ? 330f : r.tier == 1 ? 400f : 470f) * REWARD_GLOW_SIZE;
+            // 12-02 (Spencer, after the chest's inner glow went in: "is it possible for the glow around the icons during the pick one to match
+            // the colours of the inner glow look on the chest with the hotter center and colour" -> mock Screenshots/reward_glow_MOCK.png,
+            // then "take the same idea with cyan and the other colour"): every tier is now a deep-coloured body with a lighter ring and
+            // a WHITE-HOT heart behind the icon, like the chest's mouth. Common = the lid's orange, rare = cyan, epic = a hotter red-orange.
+            Color gBody = r.tier == 0 ? new Color(1f, 0.50f, 0.04f, 0.95f) : r.tier == 1 ? new Color(0.08f, 0.70f, 1f, 0.95f) : new Color(1f, 0.30f, 0.05f, 1f);
+            Color gRing = r.tier == 0 ? new Color(1f, 0.81f, 0.27f, 0.85f) : r.tier == 1 ? new Color(0.55f, 0.97f, 1f, 0.85f) : new Color(1f, 0.70f, 0.20f, 0.9f);
+            Color gRays = r.tier == 0 ? new Color(1f, 0.69f, 0.16f, 1f) : r.tier == 1 ? new Color(0.45f, 0.93f, 1f, 1f) : new Color(1f, 0.56f, 0.12f, 1f);
+            var halo = ProgressComet.AddFx(_glowLayer, ProgressComet.GlowSprite, gBody, burst);   // rare = CYAN (11-27 Spencer: "maybe try cyan?") - violet vanished into the violet beams
             halo.raycastTarget = false; halo.rectTransform.anchorMin = halo.rectTransform.anchorMax = new Vector2(0.5f, 0.5f); halo.rectTransform.anchoredPosition = node.anchoredPosition + new Vector2(0f, 15f); halo.rectTransform.sizeDelta = new Vector2(burst, burst);
-            var b = Pic("Rays", _glowLayer, new Vector2(0.5f, 0.5f), new Vector2(burst * 0.95f, burst * 0.95f), Resources.Load<Texture2D>("UI/Chest/glow_rays") ?? Resources.Load<Texture2D>("Particles/vfx_rays") ?? s_burstTex,   // 11-27 Spencer picked "12 tightened": vfx_rays_2 with a radial falloff baked in (UI/Chest/glow_rays)
-                r.tier == 1 ? new Color(0.6f, 0.98f, 1f, 1f) : new Color(1f, 0.88f, 0.5f, 1f));
+            for (int g = 0; g < 2; g++)   // the ring, then the heart: children of the halo, so they grow and breathe with it (LandPop)
+            {
+                var hot = ProgressComet.AddFx(halo.rectTransform, ProgressComet.GlowSprite, g == 0 ? gRing : new Color(1f, 0.99f, 0.90f, 1f), burst * (g == 0 ? HOT_RING : HOT_HEART)); hot.name = g == 0 ? "Ring" : "Heart"; hot.raycastTarget = false;
+                hot.rectTransform.anchorMin = hot.rectTransform.anchorMax = new Vector2(0.5f, 0.5f); hot.rectTransform.anchoredPosition = Vector2.zero;
+            }
+            var b = Pic("Rays", _glowLayer, new Vector2(0.5f, 0.5f), new Vector2(burst * RAYS_SIZE, burst * RAYS_SIZE), Resources.Load<Texture2D>("UI/Chest/glow_rays_soft") ?? Resources.Load<Texture2D>("UI/Chest/glow_rays") ?? Resources.Load<Texture2D>("Particles/vfx_rays") ?? s_burstTex,   // 11-27 Spencer picked "12 tightened": vfx_rays_2 with a radial falloff baked in (UI/Chest/glow_rays)
+                new Color(gRays.r, gRays.g, gRays.b, RAYS_ALPHA));
             b.rectTransform.anchoredPosition = node.anchoredPosition + new Vector2(0f, 15f);
             if (halo.material != null) b.material = halo.material;   // the same additive material
             // 11-27 (Spencer, with a Royal Match reward screenshot: "by the badges with the number on the icon i mean this kind of idea";
@@ -641,7 +763,7 @@ namespace WordDrop
             // ── where it goes, and what happens there ──
             var targets = new List<Vector2>(); RectTransform jolt = null; System.Action<int, int> onLand = null; string plus = "+" + r.amount;
             Texture2D icon = r.kind == Kind.Moves ? Resources.Load<Texture2D>("UI/Chest/moves") : IconFor(r);
-            RectTransform purse = null; TMPro.TextMeshProUGUI purseNum = null; int coinsShown = 0;
+            RectTransform purse = null; TMPro.TextMeshProUGUI purseNum = null; int coinsShown = 0; float purseY = PURSE_Y;
             switch (r.kind)
             {
                 case Kind.Moves:
@@ -662,12 +784,26 @@ namespace WordDrop
                 {
                     int pi = int.TryParse(r.id, out int pv) ? pv : 0, had = PreBoosters.Count(pi);
                     PreBoosters.Add(pi, r.amount);
-                    purse = Node("Stock", fr, new Vector2(0.5f, 1f), new Vector2(200f, 100f), new Vector2(0.5f, 0.5f)); purse.anchoredPosition = new Vector2(0f, 90f);
-                    Pic("Plate", purse, new Vector2(0.5f, 0.5f), new Vector2(200f, 100f), Resources.Load<Texture2D>("UI/Chest/tag_rare"), Color.white);
-                    Pic("Icon", purse, new Vector2(0.32f, 0.5f), new Vector2(62f, 62f), icon, Color.white);
-                    purseNum = Txt("Total", purse, new Vector2(0.64f, 0.5f), new Vector2(90f, 44f), had.ToString(), 32, Color.white);
-                    jolt = purse; targets.Add(new Vector2(-36f, fr.rect.height * 0.5f - PURSE_Y));
-                    onLand = (k, n) => { if (purseNum != null) purseNum.text = (had + r.amount).ToString(); };
+                    // 12-02 (Spencer picked a bomb: "a panel with coin total came down and it hit that" -> "a clearer plate", mock
+                    // Screenshots/bomb_plate_MOCK.png approved): a BIG power-up overlapping the plate's left end, the count as "x2", and
+                    // a caption pill hanging clear below. Centred on the plate's purple FACE, not its picture: tag_rare.png (512x256)
+                    // shows x 74-436 with the face centred at y 120 (the lip + shadow push it 8 px above the middle); the bomb's body is
+                    // rows 120-458 of 515 (the fuse sits above), so its picture goes 5 units low to centre the body.
+                    purseY = PURSE_Y - 14f;
+                    purse = Node("Stock", fr, new Vector2(0.5f, 1f), new Vector2(250f, 112f), new Vector2(0.5f, 0.5f)); purse.anchoredPosition = new Vector2(0f, 90f);
+                    {   // the caption pill: gold rim, purple fill, 7 units clear of the plate's shadow
+                        var rim = Node("Caption", purse, new Vector2(0.5f, 0.5f), new Vector2(200f, 34f), new Vector2(0.5f, 0.5f)); rim.anchoredPosition = new Vector2(0f, -59f);
+                        var ri = rim.gameObject.AddComponent<Image>(); ri.sprite = MenuUI.GetRoundedRectSprite(17); ri.type = Image.Type.Sliced; ri.color = new Color32(0xF6, 0xBE, 0x3C, 0xFF); ri.raycastTarget = false;
+                        var fill = Node("Fill", rim, new Vector2(0.5f, 0.5f), new Vector2(195f, 29f), new Vector2(0.5f, 0.5f));
+                        var fi = fill.gameObject.AddComponent<Image>(); fi.sprite = MenuUI.GetRoundedRectSprite(14); fi.type = Image.Type.Sliced; fi.color = new Color32(0x3A, 0x20, 0x80, 0xFF); fi.raycastTarget = false;
+                        Txt("Line", rim, new Vector2(0.5f, 0.5f), new Vector2(196f, 30f), "Saved for your next level", 15, Color.white);
+                    }
+                    Pic("Plate", purse, new Vector2(0.5f, 0.5f), new Vector2(250f, 112f), Resources.Load<Texture2D>("UI/Chest/tag_rare"), Color.white);
+                    bool bombArt = r.icon == "special_bomb";
+                    Pic("Icon", purse, new Vector2(0.5f, 0.5f), new Vector2(84f, 84f), icon, Color.white).rectTransform.anchoredPosition = new Vector2(-60.6f, bombArt ? 8.6f : 3.5f);
+                    purseNum = Txt("Total", purse, new Vector2(0.5f, 0.5f), new Vector2(110f, 56f), "\u00D7" + had, 44, Color.white); purseNum.rectTransform.anchoredPosition = new Vector2(29.8f, 3.5f);
+                    jolt = purse; targets.Add(new Vector2(-60.6f, fr.rect.height * 0.5f - purseY + 3.5f));
+                    onLand = (k, n) => { if (purseNum != null) purseNum.text = "\u00D7" + (had + r.amount); };
                     break;
                 }
                 default:   // coins: a purse drops in just under the HUD and counts up as they land
@@ -701,11 +837,11 @@ namespace WordDrop
                 }));
             }
             float t = 0f;
-            while (t < 0.3f) { t += Time.unscaledDeltaTime; float k2 = Mathf.Clamp01(t / 0.3f); cg.alpha = 1f - k2; if (purse != null) purse.anchoredPosition = new Vector2(0f, Mathf.Lerp(90f, -PURSE_Y, 1f - Mathf.Pow(1f - k2, 3f))); yield return null; }
+            while (t < 0.3f) { t += Time.unscaledDeltaTime; float k2 = Mathf.Clamp01(t / 0.3f); cg.alpha = 1f - k2; if (purse != null) purse.anchoredPosition = new Vector2(0f, Mathf.Lerp(90f, -purseY, 1f - Mathf.Pow(1f - k2, 3f))); yield return null; }
             cg.alpha = 0f;
             float guard = 0f; while (landed < nFly && guard < 3f) { guard += Time.unscaledDeltaTime; yield return null; }
             float hold = 0f; while (hold < 0.55f) { hold += Time.unscaledDeltaTime; yield return null; }
-            if (purse != null) { t = 0f; while (t < 0.25f) { t += Time.unscaledDeltaTime; float k2 = Mathf.Clamp01(t / 0.25f); purse.anchoredPosition = new Vector2(0f, Mathf.Lerp(-PURSE_Y, 90f, k2 * k2)); yield return null; } }
+            if (purse != null) { t = 0f; while (t < 0.25f) { t += Time.unscaledDeltaTime; float k2 = Mathf.Clamp01(t / 0.25f); purse.anchoredPosition = new Vector2(0f, Mathf.Lerp(-purseY, 90f, k2 * k2)); yield return null; } }
             Open = false; cg.alpha = 1f; _canvas.gameObject.SetActive(false); Destroy(cgo);
         }
 

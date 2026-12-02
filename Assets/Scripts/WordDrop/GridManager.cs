@@ -1398,6 +1398,32 @@ namespace WordDrop
         // dark-glass panel at GLASS_ALPHA with its inner shade, soft shadow). The picture covers the cell grid plus
         // SHAPE_PAD_CELLS of a cell on every side; the frosted background is clipped to its alpha. Rectangles keep the old art.
         public const float SHAPE_PAD_CELLS = 0.35f;
+        public static float SHAPE_SHADOW = 0f, SHAPE_SHADOW_DROP = 0.16f, SHAPE_SHADOW_BLUR = 0.16f; public const int SHAPE_SHADOW_PAD = 96;   // strength 0..1; drop + blur in cells
+        public static Color SHAPE_SHADOW_COLOR = new Color(0.10f, 0.08f, 0.26f, 1f);
+        private static readonly Dictionary<string, Texture2D> s_shapeShadow = new Dictionary<string, Texture2D>();
+        /// <summary>A soft white silhouette of the board art (quarter size, padded, box-blurred three times), tinted by the renderer.</summary>
+        private Texture2D ShapeShadowTexture(Texture2D src)
+        {
+            string key = src.name + "|" + SHAPE_SHADOW_BLUR.ToString("F2");
+            if (s_shapeShadow.TryGetValue(key, out var done) && done != null) return done;
+            const int D = 4; int w = (src.width + 2 * SHAPE_SHADOW_PAD) / D, h = (src.height + 2 * SHAPE_SHADOW_PAD) / D, pad = SHAPE_SHADOW_PAD / D;
+            var rt = RenderTexture.GetTemporary(src.width / D, src.height / D, 0, RenderTextureFormat.ARGB32);
+            Graphics.Blit(src, rt); var prev = RenderTexture.active; RenderTexture.active = rt;
+            var small = new Texture2D(rt.width, rt.height, TextureFormat.RGBA32, false); small.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0); small.Apply();
+            RenderTexture.active = prev; RenderTexture.ReleaseTemporary(rt);
+            var sp = small.GetPixels32(); var a = new float[w * h];
+            for (int y = 0; y < small.height; y++) for (int x = 0; x < small.width; x++) a[(y + pad) * w + x + pad] = sp[y * small.width + x].a / 255f;
+            Destroy(small);
+            float cellPx = (src.width / (COLS + 2f * SHAPE_PAD_CELLS)) / D; int rad = Mathf.Max(1, Mathf.RoundToInt(SHAPE_SHADOW_BLUR * cellPx)); var b = new float[w * h];
+            for (int pass = 0; pass < 3; pass++)
+            {
+                for (int y = 0; y < h; y++) { float acc = 0f; for (int x = -rad; x < w; x++) { int xi = x + rad; if (xi < w) acc += a[y * w + xi]; int xo = x - rad - 1; if (xo >= 0) acc -= a[y * w + xo]; if (x >= 0) b[y * w + x] = acc / (2 * rad + 1); } }
+                for (int x = 0; x < w; x++) { float acc = 0f; for (int y = -rad; y < h; y++) { int yi = y + rad; if (yi < h) acc += b[yi * w + x]; int yo = y - rad - 1; if (yo >= 0) acc -= b[yo * w + x]; if (y >= 0) a[y * w + x] = acc / (2 * rad + 1); } }
+            }
+            var px = new Color32[w * h]; for (int i = 0; i < px.Length; i++) px[i] = new Color32(255, 255, 255, (byte)Mathf.Clamp(Mathf.RoundToInt(a[i] * 255f), 0, 255));
+            var outT = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, name = "ShapeShadow_" + src.name };
+            outT.SetPixels32(px); outT.Apply(); s_shapeShadow[key] = outT; return outT;
+        }
         private GameObject _shapeGO;
         private void RebuildShapeCover()
         {
@@ -1424,6 +1450,19 @@ namespace WordDrop
                 var mGO = new GameObject("ShapedGlassMask"); mGO.transform.SetParent(_shapeGO.transform, false);
                 var m = mGO.AddComponent<SpriteMask>(); m.sprite = sp; m.alphaCutoff = 0.3f;
                 m.isCustomRangeActive = true; m.backSortingOrder = -2; m.frontSortingOrder = -1;
+            }
+            // 12-01 SHAPED BOARD SHADOW (Spencer, looking at the new area rooms: "the board needs to stand out a bit more so there is
+            // clear hierarchy between the background and the board. maybe through shadow?"). A shaped board hid the rectangular
+            // frame's shadow and had none of its own. This is a soft copy of the shape's own outline, dropped below it.
+            // SHAPE_SHADOW = 0 turns it off (the look before today).
+            if (SHAPE_SHADOW > 0f)
+            {
+                var shTex = ShapeShadowTexture(tex);
+                var sGO = new GameObject("ShapedBoardShadow"); sGO.transform.SetParent(_shapeGO.transform, false);
+                var ssr = sGO.AddComponent<SpriteRenderer>();
+                ssr.sprite = Sprite.Create(shTex, new Rect(0, 0, shTex.width, shTex.height), new Vector2(0.5f, 0.5f), 100f * shTex.width / (tex.width + 2f * SHAPE_SHADOW_PAD));
+                ssr.sortingOrder = -3; ssr.color = new Color(SHAPE_SHADOW_COLOR.r, SHAPE_SHADOW_COLOR.g, SHAPE_SHADOW_COLOR.b, SHAPE_SHADOW);
+                sGO.transform.localPosition = new Vector3(0f, -SHAPE_SHADOW_DROP * CellSize / _shapeGO.transform.localScale.y, 0.01f);
             }
             if (_boardEntryPrepped) { _boardEntryTfs.Add(_shapeGO.transform); _boardEntryRests.Add(_shapeGO.transform.position); ApplyBoardEntryOffset(_boardEntryOffX); }
             WDLog.Log($"[Shape] board cover '{RulesEngine.BoardShape}' {tex.width}x{tex.height}");

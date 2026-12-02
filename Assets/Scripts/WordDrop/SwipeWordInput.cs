@@ -389,6 +389,8 @@ namespace WordDrop
                 // Not a word: the traced letters shake "no" (2026-10-20) — a refusal the player can SEE.
                 var g = GridManager.Instance;
                 if (g != null) for (int i = 0; i < _path.Count; i++) g.GetTile(_path[i].x, _path[i].y)?.ShakeNo();
+                // 12-01: a real word refused because it runs through only SOME of the lock letters must say why (wording = placeholder, Spencer to approve)
+                if (reject == "locked letters" && g != null && _path.Count > 0) { var mid = g.GetTile(_path[_path.Count / 2].x, _path[_path.Count / 2].y); BonusPopup.Instance?.Show("Use ALL the frozen letters!", new Color(0.75f, 0.92f, 1f, 1f), mid != null ? mid.transform.position + Vector3.up * 0.9f : Vector3.zero, 0.8f); }
                 return;
             }
 

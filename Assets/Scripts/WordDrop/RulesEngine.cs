@@ -1235,6 +1235,7 @@ namespace WordDrop
         public static bool PuzzleEarnedOnly;   // 11-30: this level never turns a power-up into a flying tome as a rescue - rockets and bombs have to be aimed
         public static int RefillPerCrate, RefillBudget; private static int s_refillSeen;   // crates-hold-the-letters puzzle (0 = off)
         public static bool ChestIsGoal;   // 11-30 puzzle levels whose whole point is opening the chest: it counts in the Crates goal
+        public static int PuzzleTomeEvery, PuzzleTomeSeen;   // 12-01 (Spencer on Safe Hallway: "i seemed to rely on the tomes a bit too much" - won in 10 of 30, five of six words sent a tome): N > 1 = only every Nth qualifying word leaves a tome
         public static int PuzzleTomeLen;   // 12-01: > 0 = on this level every word of this many letters (with no power-up of its own) leaves a flying tome
         public static bool PuzzleNoPowerUps;   // this puzzle level makes no power-ups at all
         public static readonly HashSet<int> NoRefillCols = new HashSet<int>();
@@ -2219,6 +2220,8 @@ namespace WordDrop
         // swipes included. FULL_SHORT_BY_SWAP = true brings back round 1 (3-letter words allowed when the swap makes them).
         public static bool ONE_SPECIAL_PER_STEP = true;   // 11-20: false = every word in an explosion can make its own power-up
         public static bool NO_SPECIAL_WHEN_FIRING = true;   // 11-24: an explosion that sets off a power-up makes no new power-up. false = old rule
+        public static bool TNT_BLOCKS_SPECIAL = false;   // 12-02 (Spencer: "i dont think dynamite should count as a powerup"): a word that sets off dynamite can still make a power-up. true = dynamite blocks it like the others
+        private static bool BlocksSpecial(int kind) => kind != SPECIAL_NONE && (TNT_BLOCKS_SPECIAL || kind != SPECIAL_TNT);
         public static int  FULL_MIN_LEN      = 4;
         public static bool FULL_SHORT_BY_SWAP = false;
         // Words the FALL makes must also be COMMON (Resources/common_words.txt = common-words sweep ∩ core, ~4.7k words).
@@ -2591,6 +2594,8 @@ namespace WordDrop
             ["hall"]      = "#######/#######/#######/#######/#######/..##.../..##.../..##.../..##...",   // 12-01 (Spencer, RK reference): letters on top, a two-wide hallway down to one safe
             ["shelffoot"] = "#######/#######/#######/#######/#######/#######/#######/#######/..###..",   // 12-01 level 41: no floor squares under the long shelf (they could never refill - Spencer saw the empty corners)
             ["corners"]   = "#.....#/......./.#####./.#####./.#####./.#####./.#####./......./#.....#",   // 12-01 (Spencer, RK propeller intro): a 5x5 board, one unreachable pocket in each corner
+            ["keymid"]    = ".#.####/.#.####/.#.####/.#.####/.#.####/.#.####/.#.####/.#.####/#######",   // 12-01 batch 2: key column one in from the edge, so the key lands in the MIDDLE of a frozen word on the floor
+            ["corners2"]  = "......./#.....#/......./.#####./.#####./.#####./.#####./......./#.....#",   // 12-01: corner pockets with the top pair one row down - a piece is never placed on the top row, so the first version lost its two top trays
             ["owlcol_r"]  = "####.##/####.##/####.##/####.##/####.##/####.##/####.##/####.##/####.##",   // 12-01: the owl strip on the right
             ["owlcol"]    = "##.####/##.####/##.####/##.####/##.####/##.####/##.####/##.####/##.####",   // 12-01 puzzle (Spencer): a two-wide owl strip standing by itself beside a 4-wide board
             ["tee"]       = "#######/#######/#######/.#####./.#####./.#####./.#####./.#####./.#####.",
@@ -3735,6 +3740,12 @@ namespace WordDrop
                 if (cells[i].x - cells[i - 1].x != dc || cells[i].y - cells[i - 1].y != dr)
                 { reject = "not a straight line"; return null; }
 
+            // 12-01 (Spencer's recording of level 52: he swiped STAB through the frozen S and T of C-H-E-S-T; A and B went, S and T
+            // survived by the all-or-nothing rule but were left tinted teal with greyed letters - "the ice tiles turn a weird
+            // colour"): authored lock letters only take part in the word that runs through ALL of them. Any other word through
+            // some of them is refused before it can light anything up.
+            if (IsPartialLockWord(cells)) { reject = "locked letters"; return null; }
+
             var sb = new System.Text.StringBuilder(cells.Count);
             for (int i = 0; i < cells.Count; i++)
             {
@@ -4784,7 +4795,13 @@ namespace WordDrop
         // (CrateKind 1) fall and slide like letters; every other piece kind stays put. false = eggs fixed again.
         public static bool EGGS_FALL = true;
         public const int KIND_EGG = 1;
-        public static bool IsFixedCell(RulesCellData d) => d != null && (d.IsAnchored || (FIXED_CRATES && SurvivalManager.FullBoardActive && d.IsStone && !d.IsDropTarget && !(EGGS_FALL && d.CrateKind == KIND_EGG)));
+        // 12-01 FALL PASS, change 1 (Spencer's recording of level 51: tomes took the key column's lower crates first and the last crate
+        // hung over an empty four-square shaft): in a column that stands by itself - an authored key column (DeadRefill) or owl
+        // column (OwlCols) - plain crates FALL like eggs, so the stack always rests on the floor and each crate broken brings the
+        // key letter / owl down one step. Walls and chests there stay put. Every fall plan (data and drawing) reads this one test.
+        public static readonly HashSet<int> FallingCrateCols = new HashSet<int>();
+        public static bool IsFixedCell(RulesCellData d) => d != null && (d.IsAnchored || (FIXED_CRATES && SurvivalManager.FullBoardActive && d.IsStone && !d.IsDropTarget && !(EGGS_FALL && d.CrateKind == KIND_EGG)
+                                                                    && !(FallingCrateCols.Contains(d.Col) && !IsWall(d.CrateKind) && !IsChest(d.CrateKind) && !IsBookTray(d.CrateKind) && !IsInkPot(d.CrateKind))));
 
         public class FallMove { public Vector2Int from, to; public List<Vector2Int> path; public List<int> phase; }   // phase[i] = the wave of the step INTO path[i+1]
         /// <summary>Spawn rows the fall plan stacks above the board when the refill rides the fall (full board).</summary>
@@ -4913,6 +4930,18 @@ namespace WordDrop
         // ... this should be universal in all levels"): a word that FALLING letters complete is still held for a swipe, but its
         // tiles now give the same small bump + sound as a word a swap forms. The engine only lists them here; HandManager plays the
         // bump once the board is still (visual only - nothing about what the word is worth or costs changes). false = silent, as before.
+        /// <summary>12-01 (Spencer on level 52: the board opened with S T + A B on the floor, the HINT pointed at STAB, and the swipe
+        /// was refused - "i made the word STAB and it wont melt the letters"): a word through only some of the lock letters is not
+        /// a word on these levels, so every scan drops it - no hint, no bump, nothing waiting for a swipe.</summary>
+        private List<RulesWordMatch> DropPartLock(List<RulesWordMatch> l) { if (HasFixedLetters && l != null) l.RemoveAll(w => w != null && w.Cells != null && IsPartialLockWord(w.Cells)); return l; }
+        /// <summary>Authored-ice levels: true when these cells include SOME of the frozen lock letters but not all of them.</summary>
+        public bool IsPartialLockWord(List<Vector2Int> cells)
+        {
+            if (!HasFixedLetters || cells == null) return false;
+            int inWord = 0; foreach (var c in cells) if (InBounds(c.x, c.y) && _board[c.x, c.y] != null && _board[c.x, c.y].IsFrozen) inWord++;
+            return inWord > 0 && inWord < CountFrozenCells();
+        }
+        private bool WordHasIce(PrimedWordRegistry.PrimedWord w) { if (w == null || w.Cells == null) return false; foreach (var c in w.Cells) if (InBounds(c.x, c.y) && _board[c.x, c.y] != null && _board[c.x, c.y].IsFrozen) return true; return false; }
         public static bool FALL_WORD_BUMP = true;
         public static readonly List<(string word, List<Vector2Int> cells)> HeldFallWords = new List<(string, List<Vector2Int>)>();
         public static bool SpecialFiredThisMove;
@@ -5170,7 +5199,7 @@ namespace WordDrop
                 }
             }
 
-            return results;
+            return DropPartLock(results);
         }
 
         // ═══════════════════════════════════════════════════════════════════════════
@@ -5238,7 +5267,7 @@ namespace WordDrop
                 }
             }
 
-            return FilterSubstringWords(results);
+            return DropPartLock(FilterSubstringWords(results));
         }
 
         // ═══════════════════════════════════════════════════════════════════════════
@@ -5780,7 +5809,7 @@ namespace WordDrop
                 ca.Letter = la; cb.Letter = lb; ShortWordCells = prevShort;
                 ca.SpecialKind = ka; cb.SpecialKind = kb; ca.IsRainGold = ga; cb.IsRainGold = gb; ca.HasGem = ha; cb.HasGem = hb;
             }
-            return res;
+            return DropPartLock(res);
         }
 
         /// <summary>Every legal touching swap that makes a word, with the hint's usefulness score (length + power-ups + goal
@@ -5851,6 +5880,29 @@ namespace WordDrop
         /// <summary>12-01 (Spencer, a minute later: "maybe make it like a 50/50"): with STRANDED_AIRPLANE off, every Nth power-up earned
         /// while the goal is out of reach still becomes a tome. 2 = they alternate: rocket, tome, rocket, tome. 0 = never.</summary>
         public static int STRANDED_EVERY = 2; private static int s_strandedSeen;
+        /// <summary>12-01, same day (Spencer's screenshot, 11 crates + eggs along the floor, a five-letter word gave a tome: "it would
+        /// have been nicer to get a rocket than a flying tome"): the choice is made by what the power-up would HIT from where it is
+        /// born. A tome takes exactly one goal piece, so a rocket / bomb whose own line or blast holds STRANDED_KEEP_AT or more goal
+        /// pieces stays as earned; fewer than that and it becomes a tome. Replaces the alternation (STRANDED_SMART = false restores it).</summary>
+        public static bool STRANDED_SMART = true; public static int STRANDED_KEEP_AT = 2;
+        private int GoalPiecesInBlast(Vector2Int at, int kind)
+        {
+            if (!InBounds(at.x, at.y)) return 0;
+            bool needIce = GoalOpen(LevelRules.GoalType.Ice), needCrates = GoalOpen(LevelRules.GoalType.Crates), needBooks = GoalOpen(LevelRules.GoalType.Books),
+                 needSafes = GoalOpen(LevelRules.GoalType.Safes), needGems = GoalOpen(LevelRules.GoalType.Gems), needGrass = GoalOpen(LevelRules.GoalType.Grass);
+            int n = 0, rad = BOMB_RADIUS_BASIC;
+            for (int x = 0; x < COLS; x++)
+                for (int y = 0; y < ROWS; y++)
+                {
+                    bool inside = kind == SPECIAL_ROCKET_H ? y == at.y : kind == SPECIAL_ROCKET_V ? x == at.x : (Mathf.Abs(x - at.x) <= rad && Mathf.Abs(y - at.y) <= rad);
+                    if (!inside || (x == at.x && y == at.y)) continue;
+                    var d = _board[x, y]; if (d == null || d.IsDropTarget) continue;
+                    if ((d.IsFrozen && needIce) || (d.HasGem && needGems) || (needGrass && _grass[x, y] && !d.IsStone)
+                        || (d.IsStone && d.TreasureHits == 0 && d.ShelfPart == 0 && !IsWall(d.CrateKind) && !IsChest(d.CrateKind) && (IsBookTray(d.CrateKind) ? needBooks : needCrates))
+                        || (d.ShelfPart > 0 && (d.ShelfKind == 1 ? needSafes && d.ShelfBooks > 0 : needBooks))) n++;
+                }
+            return n;
+        }
         public static bool PuzzleStrandedTomes;
         public static bool ENDGAME_REFILL_AIM = true;   // refill smart letters prefer the goal pieces' columns once few remain
         /// <summary>Goal pieces still to collect across every goal (0 = none / score level).</summary>
@@ -8740,7 +8792,7 @@ namespace WordDrop
                     var fw = _primedRegistry.GetById(_stepPendingTriggers[i]);
                     if (fw?.Cells == null) continue;
                     foreach (var fc in fw.Cells)
-                        if (InBounds(fc.x, fc.y) && _board[fc.x, fc.y] != null && _board[fc.x, fc.y].SpecialKind != SPECIAL_NONE) { stepFires = true; break; }
+                        if (InBounds(fc.x, fc.y) && _board[fc.x, fc.y] != null && BlocksSpecial(_board[fc.x, fc.y].SpecialKind)) { stepFires = true; break; }
                 }
                 if (stepFires)
                 {
@@ -8770,7 +8822,7 @@ namespace WordDrop
                 bool firesSpecial = false;
                 if (pw.Cells != null)
                     foreach (var pc in pw.Cells)
-                        if (InBounds(pc.x, pc.y) && _board[pc.x, pc.y] != null && _board[pc.x, pc.y].SpecialKind != SPECIAL_NONE
+                        if (InBounds(pc.x, pc.y) && _board[pc.x, pc.y] != null && BlocksSpecial(_board[pc.x, pc.y].SpecialKind)
                             && !specialSurvivors.Contains(pc)) { firesSpecial = true; break; }
                 bool fullLadder = SurvivalManager.FullBoardActive;
                 Vector2Int crossAt = new Vector2Int(-1, -1);
@@ -8814,7 +8866,7 @@ namespace WordDrop
                 // rocket or bomb becomes an AIRPLANE — it flies to a remaining piece by itself (RM's propeller is its endgame tool).
                 // Discos stay discos. Replaces the visible re-letter rescue.
                 if (ENDGAME_AIRPLANE && !PuzzleEarnedOnly && LevelRules.RescueThisLevel && SurvivalManager.FullBoardActive && specialKind != SPECIAL_NONE && specialKind != SPECIAL_DISCO && specialKind != SPECIAL_AIRPLANE
-                    && !HandManager.BonusBlastRunning && GoalPiecesLeft() is int gl && gl > 0 && (gl <= ENDGAME_PIECES || (goalDeadSwap && (STRANDED_AIRPLANE || PuzzleStrandedTomes || (STRANDED_EVERY > 0 && ++s_strandedSeen % STRANDED_EVERY == 0)))))
+                    && !HandManager.BonusBlastRunning && GoalPiecesLeft() is int gl && gl > 0 && (gl <= ENDGAME_PIECES || (goalDeadSwap && (STRANDED_AIRPLANE || PuzzleStrandedTomes || (STRANDED_SMART ? GoalPiecesInBlast(specialAt, specialKind) < STRANDED_KEEP_AT : (STRANDED_EVERY > 0 && ++s_strandedSeen % STRANDED_EVERY == 0))))))
                 {
                     if (!Simulating) WDLog.Log($"[Special] {(goalDeadSwap ? "goal stranded" : "endgame")} ({gl} goal piece(s) left): {SpecialName(specialKind)} from '{pw.Word}' becomes an AIRPLANE");
                     specialKind = SPECIAL_AIRPLANE;
@@ -8832,7 +8884,7 @@ namespace WordDrop
                 // goal on 92% of turns; Spencer: "might need to be made easier or more word opportunities seeded"). On a level that sets
                 // PuzzleTomeLen, every word of that length with no power-up of its own leaves a flying tome while goal pieces remain.
                 if (specialKind == SPECIAL_NONE && PuzzleTomeLen > 0 && SpecialTilesActive && !firesSpecial && pw.Word != null && pw.Cells != null
-                    && pw.Word.Length >= PuzzleTomeLen && !HandManager.BonusBlastRunning && GoalPiecesLeft() > 0)
+                    && pw.Word.Length >= PuzzleTomeLen && !HandManager.BonusBlastRunning && GoalPiecesLeft() > 0 && !WordHasIce(pw) && (PuzzleTomeEvery <= 1 || ++PuzzleTomeSeen % PuzzleTomeEvery == 0))   // 12-01: the lock word itself (through the frozen letters) never leaves a tome
                 {
                     bool Ok(Vector2Int q) { if (!InBounds(q.x, q.y)) return false; var qd = _board[q.x, q.y]; return qd != null && !qd.IsFrozen && !qd.IsDropTarget && qd.SpecialKind == SPECIAL_NONE && !specialSurvivors.Contains(q); }
                     if (LastSwapCells != null) foreach (var sc in LastSwapCells) if (specialAt.x < 0 && pw.Cells.Contains(sc) && Ok(sc)) specialAt = sc;
@@ -8848,6 +8900,7 @@ namespace WordDrop
                 // 11-30 PUZZLE LEVELS: no power-ups are born (first Key Letter run: an airplane from the side board melted one of the
                 // three ice letters and a bomb took a letter out of the column - the puzzle was bypassed and could be made unsolvable).
                 if (HasFixedLetters && PuzzleNoPowerUps) { specialKind = SPECIAL_NONE; specialAt = new Vector2Int(-1, -1); }
+                if (HasFixedLetters && WordHasIce(pw)) { specialKind = SPECIAL_NONE; specialAt = new Vector2Int(-1, -1); }   // 12-01: the lock word itself leaves nothing behind - every letter blows up (CHEST had turned its C into a rocket)
 
                 for (int c = 0; c < pw.Cells.Count; c++)
                 {
@@ -8891,8 +8944,15 @@ namespace WordDrop
                         {
                             int inWord = 0; foreach (var wc in pw.Cells) if (InBounds(wc.x, wc.y) && _board[wc.x, wc.y] != null && _board[wc.x, wc.y].IsFrozen) inWord++;
                             if (inWord < CountFrozenCells()) continue;
+                            // 12-01 (Spencer's recording of JAZZ on level 51: "weirdness with how the letters cascade ... i dont think the
+                            // letter A actually blew up"): the lock word popped but nothing left the board - J Z Z only thawed and stayed,
+                            // the A became a tome - so "Exploding exploded=0", no level-won check ran, and the level sat finished-but-not-over
+                            // until he tapped the tome 15 s later. The word that opens an authored lock now BLOWS UP like any other word:
+                            // its ice goes and the letter is destroyed with the rest (falls through to the normal clear below).
+                            _board[cell.x, cell.y].IsFrozen = false;
+                            if (!Simulating) WDLog.Log($"[Goal] lock word: ice gone at ({cell.x},{cell.y}) - {CountFrozenCells()} left");
                         }
-                        if (TryThawCell(cell, thawedCells)) continue;
+                        else if (TryThawCell(cell, thawedCells)) continue;
 
                         // Check for refill tiles before destroying
                         var cellData = _board[cell.x, cell.y];

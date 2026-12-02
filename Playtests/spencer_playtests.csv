@@ -84,3 +84,39 @@ when,level,name,design,result,moves_used,moves_budget,continues,seconds,streak,s
 2026-12-01 09:01:38,4,Bomb,86be3891,won,8,39,0,25,6,off
 2026-12-01 09:03:03,5,Royal Orb,ec7b2363,won,18,33,0,75,7,off
 2026-12-01 09:03:55,6,Crate Yard,4647028e,won,10,35,0,45,8,off
+2026-12-01 09:08:56,37,Tome Corners,fc2632c2,won,4,12,0,59,0,off
+2026-12-01 09:13:37,37,Anchors,ebe9aacf,out_of_moves,30,30,0,231,1,off
+2026-12-01 09:14:06,37,Anchors,ebe9aacf,out_of_moves,35,30,1,260,1,off
+2026-12-01 09:14:19,37,Anchors,ebe9aacf,out_of_moves,40,30,2,273,1,off
+2026-12-01 09:14:30,37,Anchors,ebe9aacf,out_of_moves,45,30,3,284,1,off
+2026-12-01 09:14:42,37,Anchors,ebe9aacf,won,49,30,4,296,1,off
+2026-12-01 09:22:08,38,Cold Feathers,f5db037f,won,19,44,0,436,2,off
+2026-12-01 09:25:04,39,The Keep,218633bc,won,37,44,0,167,3,off
+2026-12-01 09:28:30,40,Harvest,6bc94841,won,32,42,0,198,4,off
+2026-12-01 09:31:09,41,Reading Room,89ac6917,won,30,32,0,152,5,off
+2026-12-01 09:53:58,51,Middle Key,edaf48ec,won,10,20,0,50,8,off
+2026-12-01 09:56:03,51,Middle Key,edaf48ec,won,17,20,0,85,9,off
+2026-12-01 09:56:55,52,Open Sesame,395f63de,won,5,12,0,37,10,off
+2026-12-01 10:04:29,51,Middle Key,edaf48ec,won,20,20,0,122,11,off
+2026-12-01 10:10:55,51,Middle Key,edaf48ec,won,18,20,0,81,12,off
+2026-12-01 10:18:36,52,Open Sesame,81979564,out_of_moves,18,18,0,76,13,off
+2026-12-01 10:19:07,52,Open Sesame,81979564,out_of_moves,23,18,1,106,13,off
+2026-12-01 10:19:20,52,Open Sesame,81979564,won,28,18,2,120,13,off
+2026-12-01 10:22:14,53,Long Word Lock,9581d9dc,won,6,16,0,49,14,off
+2026-12-01 11:26:47,52,Open Sesame,46a519a6,out_of_moves,22,22,0,159,1,off
+2026-12-01 11:31:58,52,Nest Egg,a4643659,won,13,20,0,55,1,off
+2026-12-01 14:09:47,53,Tome Corners,a54eee4a,out_of_moves,20,20,0,65,2,off
+2026-12-01 14:10:15,53,Tome Corners,a54eee4a,out_of_moves,25,20,1,92,2,off
+2026-12-01 14:10:47,53,Tome Corners,a54eee4a,out_of_moves,30,20,2,125,2,off
+2026-12-01 14:11:02,53,Tome Corners,a54eee4a,out_of_moves,35,20,3,140,2,off
+2026-12-01 14:11:10,53,Tome Corners,a54eee4a,won,38,20,4,147,2,off
+2026-12-01 14:16:41,54,Ink Cross,4a1f7d53,won,36,40,0,327,3,off
+2026-12-01 14:20:02,55,Quarry,04d926b7,won,28,46,0,160,4,off
+2026-12-01 14:25:27,56,Archive,d3c71fcc,won,38,42,0,318,5,off
+2026-12-01 14:27:30,57,Egg Rain,14ec0f3e,won,10,24,0,115,6,off
+2026-12-01 14:30:15,58,Safe Hallway,e8ea5c40,won,10,30,0,160,7,off
+2026-12-02 06:52:59,59,Twin Spires,50a9fb20,won,44,46,0,527,8,off
+2026-12-02 06:58:11,60,Anchorage,fae8d379,won,23,46,0,298,9,off
+2026-12-02 07:08:31,37,Long-word Lock,7a556267,won,8,16,0,62,10,off
+2026-12-02 08:22:04,36,Ink Glass,633afef2,won,23,36,0,129,11,off
+2026-12-02 08:25:05,45,Top Shelf,9788cb7e,won,21,38,0,157,12,off

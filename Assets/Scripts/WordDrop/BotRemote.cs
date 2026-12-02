@@ -188,6 +188,7 @@ namespace WordDrop
                     // a screenshot is saved every `shot` seconds to BotReports/watch/NAME/ (+ the input log, fault report, debug log)
                     if (kv.TryGetValue("watch", out var wv) && wv != "0")
                     {
+                        SceneBootstrap.ApplyRoomTest();   // TEMPORARY 12-01 room previews
                         var mk = MonkeyTester.Instance;
                         if (mk == null) { log.AppendLine($"{name}: SKIPPED - no MonkeyTester"); continue; }
                         float seconds = 90f, shot = 1.5f; int level = 0;
@@ -207,12 +208,17 @@ namespace WordDrop
                         float keepStuck = MonkeyTester.STUCK_GIVE_UP_SECONDS; MonkeyTester.STUCK_GIVE_UP_SECONDS = 9999f;
                         mk.StartRun();
                         float w0 = Time.realtimeSinceStartup, nextShot = 0f; int shots = 0;
+                        // 12-02 chest=4 tier=-1: open the treasure-chest event 4 s into the watch (tier 1 / 2 forces a rare / an epic card) so
+                        // its animation can be filmed without waiting for a board chest; shots may then be as close as 0.05 s.
+                        float chestAt = -1f; int chestTier = -1; bool chestRun = kv.TryGetValue("chest", out var cv) && float.TryParse(cv, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out chestAt);
+                        if (kv.TryGetValue("tier", out var tv)) int.TryParse(tv, out chestTier);
                         while (mk.Running && Time.realtimeSinceStartup - w0 < seconds)
                         {
                             float el = Time.realtimeSinceStartup - w0;
+                            if (chestRun && chestAt >= 0f && el >= chestAt) { chestAt = -1f; ChestRewardModal.DebugOpen(chestTier); }
                             if (el >= nextShot)
                             {
-                                nextShot = el + Mathf.Max(0.2f, shot);
+                                nextShot = el + Mathf.Max(chestRun ? 0.05f : 0.2f, shot);
                                 try { ScreenCapture.CaptureScreenshot(Path.Combine(dir, $"{shots:000}_{el:000.0}s.png")); shots++; } catch { }
                             }
                             yield return null;

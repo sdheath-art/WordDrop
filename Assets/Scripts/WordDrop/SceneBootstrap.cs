@@ -27,7 +27,7 @@ namespace WordDrop
         // ── BACKGROUND OPTIONS (2026-11-03, Spencer: "might as well have some background options"). The in-level room art; the
         // choice is saved per device (PlayerPrefs) and the FX test menu cycles it live. Both arts are 2358x5110 @ 100 ppu, so the
         // cover fit is identical. 0 = the reading room (bg@2x), 1 = the observatory (bg_observatory@2x, ChatGPT, calm centre). ──
-        public static readonly string[] BACKGROUNDS = { "UI/bg@2x" };          // 11-03: observatory removed (Spencer: lanterns peeking out) - art kept in WordDrop_Art/room_1103
+        public static readonly string[] BACKGROUNDS = { "UI/Rooms/room_library", "UI/bg@2x" };   /* 12-01 Spencer "yes please": the new cream + teal library room (library_room_v3, 850x1850 - needs upscaling before a store build) is the default; the old pink room stays as entry 1 (FX menu BACKGROUND switches) */          // 11-03: observatory removed (Spencer: lanterns peeking out) - art kept in WordDrop_Art/room_1103
         public static readonly string[] BACKGROUND_NAMES = { "Reading room" };
         private const string BG_PREF = "wd_bg_choice";
         public static int BackgroundIndex
@@ -36,6 +36,22 @@ namespace WordDrop
             set { PlayerPrefs.SetInt(BG_PREF, Mathf.Clamp(value, 0, BACKGROUNDS.Length - 1)); PlayerPrefs.Save(); }
         }
         public static string BackgroundPath => BACKGROUNDS[BackgroundIndex];
+        // TEMPORARY 12-01 (room previews for Spencer: my offline mock left traces of the old room, so the new rooms are shown in
+        // the real game instead). BotRemote: set=SceneBootstrap.ROOM_TEST:UI/Rooms/room_jungle. Swaps the live background picture
+        // only (same size and position as the library room). Replace with real per-area rooms when the areas are wired in.
+        public static string ROOM_TEST = "";
+        private static Vector2 s_roomNative;
+        public static void ApplyRoomTest()
+        {
+            if (string.IsNullOrEmpty(ROOM_TEST)) return;
+            var go = GameObject.Find("ScreenBackground"); var sr = go != null ? go.GetComponent<SpriteRenderer>() : null;
+            var tex = Resources.Load<Texture2D>(ROOM_TEST);
+            if (sr == null || sr.sprite == null || tex == null) { WDLog.Log($"[Room] test room '{ROOM_TEST}' not shown (background {(sr == null ? "missing" : "ok")}, picture {(tex == null ? "missing" : "ok")})"); return; }
+            // cover the same area as the library room: a picture of a different shape is scaled up until both sides are covered
+            if (s_roomNative == Vector2.zero) s_roomNative = new Vector2(sr.sprite.rect.width / sr.sprite.pixelsPerUnit, sr.sprite.rect.height / sr.sprite.pixelsPerUnit);
+            sr.sprite = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), Mathf.Min(tex.width / s_roomNative.x, tex.height / s_roomNative.y));
+            WDLog.Log($"[Room] test room '{ROOM_TEST}' {tex.width}x{tex.height}");
+        }
         /// <summary>FX menu: switch to the next background now (swaps the live ScreenBackground sprite).</summary>
         public static void CycleBackground()
         {
