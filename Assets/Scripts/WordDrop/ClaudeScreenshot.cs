@@ -102,7 +102,9 @@ namespace WordDrop
                     WDLog.Log($"[NOTE-TILE] ({x},{y}) '{t.Letter}' GEMFACE={gemFace} tint={(main != null ? main.color.ToString() : "-")} " +
                               $"dataGem={(c != null && c.HasGem)} tileGem={t.IsGem} special={t.SpecialKind} {faceRep}{sb}" +
                               // 11-24 (Spencer's screenshot: (3,0) 'E' drew only its shadow + letter, tint white): say WHY a face is not drawn
-                              (main == null ? " FACE=no renderer" : $" FACE on={main.enabled} sprite={(main.sprite != null ? "'" + main.sprite.name + "'" : "NULL")} order={main.sortingOrder} mask={main.maskInteraction} scale={t.transform.localScale.x:F2} z={t.transform.position.z:F2}"));
+                              (main == null ? " FACE=no renderer" : $" FACE on={main.enabled} sprite={(main.sprite != null ? "'" + main.sprite.name + "'" : "NULL")} order={main.sortingOrder} mask={main.maskInteraction} scale={t.transform.localScale.x:F2} z={t.transform.position.z:F2}" +
+                              // 12-02 (his screenshot: (1,1) 'A' drew only its shadow + letter right after a BOMB fired in that square, and every field above matched its healthy neighbours): what the face is REALLY drawing with
+                              $" tex={(main.sprite != null && main.sprite.texture != null ? main.sprite.texture.name + " " + main.sprite.texture.width + "px" : "-")} mat={(main.sharedMaterial != null ? main.sharedMaterial.name + "/" + main.sharedMaterial.shader.name : "NULL")} visible={main.isVisible} layer={main.sortingLayerName} bounds={main.bounds.size.x:F2}x{main.bounds.size.y:F2} active={main.gameObject.activeInHierarchy}"));
                     if (main != null && !t.IsStone && (!main.enabled || main.sprite == null || main.color.a < 0.05f))
                         WDLog.Log($"[NOTE-NOFACE] ({x},{y}) '{t.Letter}' draws NO FACE: enabled={main.enabled} sprite={(main.sprite != null ? main.sprite.name : "NULL")} alpha={main.color.a:F2}");
                     if (++n >= 40) return;

@@ -1,14 +1,17 @@
-MONKEY TEST  20261202_105839   seed 477501   ran 0.0 min   ended: watch time up
+MONKEY TEST  20261202_125838   seed 895701   ran 0.5 min   ended: watch time up
 Screen 720x1560.  One fake finger, real game, Play mode.
 
-INPUTS  3 gestures:  PLAYER 3
-GAME    levels started 0, cleared 0, failed 0;  swaps accepted 1, swiped words 0, boosters used 0;  hearts refilled by the monkey 0x
-FRAMES  worst 125 ms, 0 frame(s) over 250 ms, 110 frames (55 fps average)
+INPUTS  24 gestures:  PLAYER 24
+GAME    levels started 0, cleared 1, failed 0;  swaps accepted 6, swiped words 6, boosters used 0;  hearts refilled by the monkey 0x
+FRAMES  worst 359 ms, 2 frame(s) over 250 ms, 895 frames (30 fps average)
 
 FAULTS  0 different
         none found in this run (that is not proof there are none - run it again, longer, with another seed)
 
+WARNINGS in the log (not counted as faults), most frequent first:
+        1x  [RulesEngine] Step chain hit depth cap () — completing.
+
 SAVE DATA: the monkey spends coins, changes progress and may flip settings.
-    Copy from before this run: /Users/spencerheath/GameHarness/output/wordrop/UnityProject/MonkeyReports/playerprefs_before_20261202_105839.plist
+    Copy from before this run: /Users/spencerheath/GameHarness/output/wordrop/UnityProject/MonkeyReports/playerprefs_before_20261202_125838.plist
     To restore: quit Unity, copy that file over ~/Library/Preferences/unity.Spencer Heath.WordDrop.plist, run 'killall cfprefsd', reopen Unity.
 Every input of this run: /Users/spencerheath/GameHarness/output/wordrop/UnityProject/MonkeyReports/monkey_inputs_latest.txt

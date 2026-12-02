@@ -2220,6 +2220,7 @@ namespace WordDrop
         // swipes included. FULL_SHORT_BY_SWAP = true brings back round 1 (3-letter words allowed when the swap makes them).
         public static bool ONE_SPECIAL_PER_STEP = true;   // 11-20: false = every word in an explosion can make its own power-up
         public static bool NO_SPECIAL_WHEN_FIRING = true;   // 11-24: an explosion that sets off a power-up makes no new power-up. false = old rule
+        public static bool TNT_FIRES_BESIDE = true;   // 12-02: a word made beside dynamite sets it off (basic blast). ON after the bot A/B on levels 1-70 (2 x 1,380 games: no measurable change in win rate, 78% both ways) and a filmed run (fired as intended, 0 faults). false = the old rule
         public static bool TNT_BLOCKS_SPECIAL = false;   // 12-02 (Spencer: "i dont think dynamite should count as a powerup"): a word that sets off dynamite can still make a power-up. true = dynamite blocks it like the others
         private static bool BlocksSpecial(int kind) => kind != SPECIAL_NONE && (TNT_BLOCKS_SPECIAL || kind != SPECIAL_TNT);
         public static int  FULL_MIN_LEN      = 4;
@@ -2298,13 +2299,34 @@ namespace WordDrop
         public const char WILD_CHAR = '?';
         public static char ScanChar(RulesCellData c) =>
             c == null ? '\0' : (SPECIALS_ARE_WILD && c.SpecialKind != SPECIAL_NONE) ? WILD_CHAR : char.ToUpper(c.Letter);
-        /// <summary>The real word a pattern with one WILD_CHAR stands for, or null. No wild = the pattern itself if valid.
+        /// <summary>12-02 TWO POWER-UPS IN ONE WORD (Spencer swiped G - power-up - R - tome and "it wasnt accepting it as a word": the
+        /// log read 'G?R?' and the 11-03 "one wild per word" rule returned null with no explanation). His call was 50/50 and he
+        /// delegated it: a swipe that LOOKS like a word and is refused reads as a bug, the case is rare and both power-ups were earned,
+        /// so two are allowed. Three or more still refuse (almost anything would count). 1 = the old rule. Every scan and the swipe
+        /// check go through ResolveWildPattern, so the live game and the simulation stay in step.</summary>
+        public static int MAX_WILDS = 2;   // ON 12-02 after the same bot A/B (was 1)
+        /// <summary>The real word a pattern with WILD_CHARs stands for, or null. No wild = the pattern itself if valid.
         /// intentional = also accept the wider intentional list (swaps / swipes).</summary>
         public static string ResolveWildPattern(string pattern, bool intentional)
         {
             int i = pattern.IndexOf(WILD_CHAR);
             if (i < 0) return (WordDictionary.IsValidWord(pattern) || (intentional && WordDictionary.IsIntentionalWord(pattern))) ? pattern : null;
-            if (pattern.IndexOf(WILD_CHAR, i + 1) >= 0) return null;   // one wild per word
+            int i2 = pattern.IndexOf(WILD_CHAR, i + 1);
+            if (i2 >= 0)
+            {
+                if (MAX_WILDS < 2 || pattern.IndexOf(WILD_CHAR, i2 + 1) >= 0) return null;   // one wild per word (or two, never three)
+                var b2 = pattern.ToCharArray();
+                for (char c1 = 'A'; c1 <= 'Z'; c1++)
+                {
+                    b2[i] = c1;
+                    for (char c2 = 'A'; c2 <= 'Z'; c2++)
+                    {
+                        b2[i2] = c2; string w2 = new string(b2);
+                        if (WordDictionary.IsValidWord(w2) || (intentional && WordDictionary.IsIntentionalWord(w2))) return w2;
+                    }
+                }
+                return null;
+            }
             var buf = pattern.ToCharArray();
             for (char ch = 'A'; ch <= 'Z'; ch++)
             {
@@ -9651,6 +9673,29 @@ namespace WordDrop
 //                     WDLog.Log($"[RulesEngine] DoExplode: junk splash cleared {junkCleared} tile(s) (wordLen={longestPrimedWord})");
             }
 
+            // 12-02 DYNAMITE GOES OFF BESIDE A WORD (Spencer on level 66: "shouldnt making a word by dynamite explode it?"; 50/50, he
+            // delegated the call). Dynamite cannot be moved or tapped, so to the player it is an object on the board - and every other
+            // object (crate, egg, stone, tray, pig, chest) reacts to a word made next to it. It fired only when a word ran THROUGH it
+            // (it is a wild letter), a rule nothing on screen shows. Now a word touching it on any of its four sides sets it off with the
+            // BASIC blast; spelling through it still gives the bigger powered one. Same bookkeeping as a power-up the splash catches.
+            if (TNT_FIRES_BESIDE && SurvivalManager.FullBoardActive && _poppedWords != null)
+            {
+                foreach (var pwk in _poppedWords)
+                {
+                    var tcs = pwk.Value; if (tcs == null || pwk.Key == null || pwk.Key.Length < 2) continue;   // real words only (a double-tapped power-up is a one-letter "word")
+                    for (int tc = 0; tc < tcs.Count; tc++)
+                        for (int d4 = 0; d4 < 4; d4++)
+                        {
+                            int bx = tcs[tc].x + (d4 == 0 ? 1 : d4 == 1 ? -1 : 0), by = tcs[tc].y + (d4 == 2 ? 1 : d4 == 3 ? -1 : 0);
+                            if (!InBounds(bx, by)) continue;
+                            var bd = _board[bx, by]; if (bd == null || bd.SpecialKind != SPECIAL_TNT) continue;
+                            var bp = new Vector2Int(bx, by);
+                            specialQueue.Enqueue(new SpecialFire { Cell = bp, Kind = SPECIAL_TNT, Letter = bd.Letter });
+                            _board[bx, by] = null; _bonusCells[bx, by] = false; _cyanCells[bx, by] = false; allExplodedCells.Add(bp);
+                            if (!Simulating) WDLog.Log($"[Special] TNT at ({bx},{by}) set off by a word beside it");
+                        }
+                }
+            }
             if (specialQueue.Count > 0) FireQueuedSpecials();   // specials the splash caught
 
             // ── 7-letter jackpot: clear the entire row of the longest primed word ──

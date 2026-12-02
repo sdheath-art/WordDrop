@@ -408,8 +408,8 @@ namespace WordDrop
         private static readonly Color HELP_TAB_OFF = new Color32(44, 20, 118, 255), HELP_TAB_OFF_EDGE = new Color32(112, 78, 210, 255);
         private sealed class HelpRow
         {
-            public string Art, Name, A, B; public int From; public string BoosterId;
-            public HelpRow(string art, string name, string a, string b, int from, string boosterId = null) { Art = art; Name = name; A = a; B = b; From = from; BoosterId = boosterId; }
+            public string Art, Name, A, B; public int From; public string BoosterId; public string Key;
+            public HelpRow(string art, string name, string a, string b, int from, string boosterId = null, string key = null) { Art = art; Name = name; A = a; B = b; From = from; BoosterId = boosterId; Key = key; }
         }
         // From = the level the thing is first taught / appears on (LevelRules table). Boosters: the slot's unlock level.
         private static readonly HelpRow[] HELP_POWER =
@@ -429,12 +429,31 @@ namespace WordDrop
         };
         private static readonly HelpRow[] HELP_PIECE =
         {
-            new HelpRow("Tiles/gem_teal",     "Gem",       "Use its letter in a word.",          null, 1),
+            new HelpRow(Tile.GEM_TILE_ASSET,  "Gem",       "Use its letter in a word.",          null, 1),
             new HelpRow("Blockers/crate",     "Crate",     "Make a word next to it.",            null, 6),
             new HelpRow("Tiles/ice_overlay",  "Ice",       "Use the frozen letter in a word.",   null, 9),
             new HelpRow("Blockers/bookshelf", "Bookshelf", "Make words next to it.",             null, 13),
             new HelpRow("Blockers/safe",      "Safe",      "Make words next to it to open it.",  null, 18),
+            // 12-02 THE REST OF THE PIECES (Spencer: "should we add explanations of all the other pieces to the how to guide?"; wording
+            // approved with the piece cards). Key = shown once a level up to the current one CONTAINS the piece (MechanicSplash.LevelHas),
+            // so the list follows the level order whatever it becomes. The page scrolls now - it holds up to sixteen rows.
+            new HelpRow("Specials/special_tnt",   "Dynamite",     null, null, 0, null, "dynamite"),   // lines depend on the rule: see HelpLines
+            new HelpRow("@owl",                   "Owl",          "Clear the letters under it.",          "Bring it down to the bottom.",                     0, null, "owl"),
+            new HelpRow("Blockers/egg",           "Egg",          "Make a word next to it.",              "It falls when the space under it clears.",         0, null, "egg"),
+            new HelpRow("Blockers/stone",         "Stone",        "Make two words next to it.",           null,                                               0, null, "stone"),
+            new HelpRow("Blockers/inkpot",        "Ink Pot",      "Hit it twice with words.",             "It spills ink on nearby letters until it breaks.", 0, null, "inkpot"),
+            new HelpRow("Blockers/booktray_r_3",  "Book Tray",    "Make words beside it.",                "Each word knocks off one book.",                   0, null, "tray"),
+            new HelpRow("Tiles/ice_overlay",      "Frozen Word",  "Use every frozen letter in one word.", "Only the whole word melts them.",                  0, null, "frozenword"),
+            new HelpRow("Blockers/chest_silver",  "Locked Chest", "Make a word that long beside it.",     "The number is how many letters you need.",         0, null, "lockchest"),
+            new HelpRow("Blockers/anchor",        "Anchor",       "You can't break it.",                  "Work around it.",                                  0, null, "anchor"),
+            new HelpRow("Blockers/pig",           "Piggy Bank",   "Make words next to it to smash it.",   "It pays out coins.",                               0, null, "pig"),
         };
+        private static bool PieceMetBy(string key, int lvl)
+        {
+            int top = Mathf.Min(lvl, LevelRules.TableLength);
+            for (int i = 1; i <= top; i++) if (MechanicSplash.LevelHas(LevelRules.For(i), key)) return true;
+            return false;
+        }
         private static Sprite ResSprite(string path)
         {
             string key = "R/" + path; if (s_sprites.TryGetValue(key, out var sp) && sp != null) return sp;
@@ -479,6 +498,9 @@ namespace WordDrop
                 if (i > 0) { var rule = NewImage("Rule", page, null, HELP_RULE); Place(rule.rectTransform, bw / 2f, i == 1 ? 376f : 750f, bw - 80f, 4f); }
             }
         }
+        public static int HELP_FORCE_TAB = -1; public static float HELP_TEST_SCROLL = -1f;   // editor test runs (BotRemote help=): which tab opens, and how far down the Pieces page starts (0 top .. 1 bottom)
+        /// <summary>Editor test runs: open the How to Play card on a given tab so it can be filmed.</summary>
+        public static void DebugHelp(int tab, float scroll) { HELP_FORCE_TAB = tab; HELP_TEST_SCROLL = scroll; ShowHelpCard(); HELP_FORCE_TAB = -1; HELP_TEST_SCROLL = -1f; }
         private static void ShowHelpCard()
         {
             if (s_sub != null) return;
@@ -500,7 +522,7 @@ namespace WordDrop
             // 11-20 BASICS TAB (the level-1 card was one gem row and blank; the tester who was lost needed the three rules, not the
             // pieces). Tab 0, always there, opens first until the first power-up level. Pictures: UI/Help/basics_*.png (baked).
             string[] names = { "Basics", "Power-ups", "Boosters", "Pieces" };
-            string[] foot = { null, "Boosters cost no moves.", "Power-ups clear all of these too." };
+            string[] foot = { null, "Boosters cost no moves.", "Power-ups clear most of these too." };   // 12-02: "all" stopped being true with anchors, locked chests and frozen words on the page
             string[] none = { "Power-ups arrive at level 3.", $"Boosters unlock at level {TutorialLocks.BOOSTER_SLOT_UNLOCKS[0]}.", "" };
             const int NT = 4;
             var pages = new GameObject[NT]; var tabOn = new GameObject[NT]; var tabOff = new GameObject[NT];
@@ -510,21 +532,42 @@ namespace WordDrop
                 Stretch((RectTransform)page.transform); pages[pg] = page;
                 if (pg == 0) { BuildBasicsPage(page.transform, BW); continue; }
                 int p = pg - 1;
-                bool two = p == 0; float step = two ? 212f : 185f, y = two ? 127f : 124f; int shown = 0;
+                bool twoPage = p == 0; float y = twoPage ? 127f : 124f; int shown = 0; float prevStep = 0f;
+                // 12-02: the Pieces page SCROLLS (it can hold sixteen rows; the box shows about six). Rows go into a content strip
+                // inside a masked viewport; everything else on the card is untouched.
+                Transform host = page.transform; RectTransform content = null;
+                if (p == 2)
+                {
+                    var vp = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D), typeof(Image)); vp.transform.SetParent(page.transform, false);
+                    var vrt = (RectTransform)vp.transform; Stretch(vrt); vrt.offsetMin = new Vector2(0f, 26f); vrt.offsetMax = new Vector2(0f, -26f);
+                    var hitImg = vp.GetComponent<Image>(); hitImg.color = new Color(1f, 1f, 1f, 0f); hitImg.raycastTarget = true;   // something to drag
+                    var cgo = new GameObject("Content", typeof(RectTransform)); cgo.transform.SetParent(vp.transform, false);
+                    content = (RectTransform)cgo.transform; content.anchorMin = new Vector2(0f, 1f); content.anchorMax = new Vector2(1f, 1f); content.pivot = new Vector2(0.5f, 1f); content.anchoredPosition = Vector2.zero;
+                    var sr = page.AddComponent<ScrollRect>(); sr.viewport = vrt; sr.content = content; sr.horizontal = false; sr.vertical = true; sr.movementType = ScrollRect.MovementType.Elastic; sr.scrollSensitivity = 40f;
+                    host = content; y = 100f;
+                }
                 foreach (var r in sets[p])
                 {
-                    bool met = !HELP_HIDE_UNMET || (r.BoosterId != null ? r.From < slots : lvl >= r.From);
+                    bool met = !HELP_HIDE_UNMET || (r.Key != null ? PieceMetBy(r.Key, lvl) : r.BoosterId != null ? r.From < slots : lvl >= r.From);
                     if (!met) continue;
-                    if (shown > 0) { var rule = NewImage("Rule", page.transform, null, HELP_RULE); Place(rule.rectTransform, BW / 2f, y - step / 2f, BW - 80f, 4f); }
-                    var sp = r.BoosterId != null ? BoosterHUDSlot.BoosterIcon(r.BoosterId) : ResSprite(r.Art);
-                    if (sp != null) { var ic = NewImage("Pic", page.transform, sp, Color.white); ic.preserveAspect = true; Place(ic.rectTransform, 116f, y, 138f, 138f); }
+                    string la = r.A, lb = r.B;
+                    if (r.Key == "dynamite")
+                    {   // the rule is a switch (RulesEngine.TNT_FIRES_BESIDE): say what is true right now
+                        la = RulesEngine.TNT_FIRES_BESIDE ? "Make a word beside it." : "Spell a word through it."; lb = RulesEngine.TNT_FIRES_BESIDE ? "Spell through it for a bigger blast." : "It counts as any letter, then blows up.";
+                    }
+                    bool two = twoPage || lb != null; float step = two ? 212f : 185f;
+                    if (shown > 0) { y += (step - prevStep) * 0.5f; var rule = NewImage("Rule", host, null, HELP_RULE); Place(rule.rectTransform, BW / 2f, y - step / 2f, BW - 80f, 4f); }
+                    var sp = r.BoosterId != null ? BoosterHUDSlot.BoosterIcon(r.BoosterId) : r.Art == "@owl" ? global::WordDrop.Tile.DuckSprite : ResSprite(r.Art);
+                    if (sp != null) { var ic = NewImage("Pic", host, sp, Color.white); ic.preserveAspect = true; Place(ic.rectTransform, 116f, y, 138f, 138f); }
                     // 11-20 pass 2 (his screenshots): body 34 ran past the box ("Clears every tile of one letter." 390 px of 371
                     // on a 720 screen) and sat tight under the name -> body 30, name lifted, lines spread.
-                    HelpText(page.transform, r.Name, 47f, 212f, y - (two ? 52f : 26f), 620f, true, false);
-                    HelpText(page.transform, r.A, HELP_BODY_CAP, 212f, y + (two ? 6f : 30f), 620f, true, true);
-                    if (r.B != null) HelpText(page.transform, r.B, HELP_BODY_CAP, 212f, y + 48f, 620f, true, true);
-                    y += step; shown++;
+                    HelpText(host, r.Name, 47f, 212f, y - (two ? 52f : 26f), 620f, true, false);
+                    var ta = HelpText(host, la, HELP_BODY_CAP, 212f, y + (two ? 6f : 30f), 620f, true, true);
+                    TextMeshProUGUI tb2 = lb != null ? HelpText(host, lb, HELP_BODY_CAP, 212f, y + 48f, 620f, true, true) : null;
+                    if (r.Key != null) foreach (var tt in new[] { ta, tb2 }) if (tt != null) { tt.enableAutoSizing = true; tt.fontSizeMax = tt.fontSize; tt.fontSizeMin = tt.fontSize * 0.62f; }   // the long lines shrink to the box instead of running past it
+                    y += step; shown++; prevStep = step;
                 }
+                if (content != null) content.sizeDelta = new Vector2(0f, y + 40f);
                 if (shown == 0) HelpText(page.transform, none[p], 41f, BW / 2f, BOX_H / 2f, BW - 80f, false, false);
                 else
                 {
@@ -535,11 +578,21 @@ namespace WordDrop
                         HelpText(page.transform, "slide it into a word, or double-tap it.", HELP_BODY_CAP, BW / 2f, 992f, BW - 80f, false, true);
                         HelpText(page.transform, "A double-tap costs one move.", HELP_BODY_CAP, BW / 2f, 1040f, BW - 80f, false, true);
                     }
-                    else if (p != 2 || !HELP_HIDE_UNMET || lvl >= HELP_POWER[0].From)   // "Power-ups clear all of these too." only once a power-up has been met
+                    else if (p != 2)
                         HelpText(page.transform, foot[p], 38f, BW / 2f, 1068f, BW - 80f, false, false);
+                    else if (!HELP_HIDE_UNMET || lvl >= HELP_POWER[0].From)   // "Power-ups clear all of these too." only once a power-up has been met; on the scrolling page it follows the last row
+                    { HelpText(host, foot[p], 38f, BW / 2f, y - 40f, BW - 80f, false, false); if (content != null) content.sizeDelta = new Vector2(0f, y + 60f); }
+                if (content != null)
+                {   // start at the top (test runs: HELP_TEST_SCROLL 0..1 = how far down)
+                    float viewH = BOX_H - 52f, over = Mathf.Max(0f, content.sizeDelta.y - viewH);
+                    content.anchoredPosition = new Vector2(0f, HELP_TEST_SCROLL > 0f ? over * HELP_TEST_SCROLL : 0f);
+                    WDLog.Log($"[SettingsV2] Pieces page: {shown} row(s), content {content.sizeDelta.y:F0} px, view {viewH:F0} px, start {content.anchoredPosition.y:F0}");
+                    if (HELP_TEST_SCROLL >= 0f) page.GetComponent<ScrollRect>().enabled = false;   // test runs: the bot's fake finger was dragging the list, so it is pinned where the run asked
+                }
                 }
             }
             int first = lvl < HELP_POWER[0].From ? 0 : 1;
+            if (HELP_FORCE_TAB >= 0 && HELP_FORCE_TAB < NT) first = HELP_FORCE_TAB;   // test runs only
 
             System.Action<int> select = null;
             for (int p = 0; p < NT; p++)

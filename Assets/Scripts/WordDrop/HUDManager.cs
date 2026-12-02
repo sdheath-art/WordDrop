@@ -3414,8 +3414,8 @@ namespace WordDrop
         public static float GEM_FLY_DUR = 0.40f,   /* 11-06: 0.5 -> 0.4 (L1-20 recording: gem pop -> count ~1.1 s; RM ~0.5 s) */ GEM_GLOW_HOLD = 0.9f, GEM_GLOW_SIZE = 1.35f;
         public static int   GEM_PICKUP_SPARKS = 10;
         // 11-16 ruby gems: halo + trail sparks follow the gem colour (were cyan 0.55,2.4,2.8 / 0.62,0.97,1).
-        public static Color GEM_GLOW_HDR = Tile.GEM_MAGENTA ? new Color(2.6f, 0.6f, 2.6f, 1f) : Tile.GEM_RUBY ? new Color(2.8f, 0.5f, 0.7f, 1f) : new Color(0.55f, 2.4f, 2.8f, 1f);
-        public static Color GEM_SPARK = Tile.GEM_MAGENTA ? new Color(1f, 0.72f, 1f, 1f) : Tile.GEM_RUBY ? new Color(1f, 0.66f, 0.72f, 1f) : new Color(0.62f, 0.97f, 1f, 1f);
+        public static Color GEM_GLOW_HDR = Tile.GEM_GOLD ? new Color(2.8f, 2.0f, 0.45f, 1f) : Tile.GEM_MAGENTA ? new Color(2.6f, 0.6f, 2.6f, 1f) : Tile.GEM_RUBY ? new Color(2.8f, 0.5f, 0.7f, 1f) : new Color(0.55f, 2.4f, 2.8f, 1f);
+        public static Color GEM_SPARK = Tile.GEM_GOLD ? new Color(1f, 0.93f, 0.62f, 1f) : Tile.GEM_MAGENTA ? new Color(1f, 0.72f, 1f, 1f) : Tile.GEM_RUBY ? new Color(1f, 0.66f, 0.72f, 1f) : new Color(0.62f, 0.97f, 1f, 1f);
         // ── BOOKSHELF (2026-11-03): a knocked-off book flies from its slot on the shelf into the Books goal picture; the badge ticks
         // when it LANDS (GoalRemaining subtracts BooksInFlight + LevelRules.BooksAwaitingFly). ──
         public static int BooksInFlight;

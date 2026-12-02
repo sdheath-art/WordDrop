@@ -38,15 +38,28 @@ namespace WordDrop
         public static string PieceKeyFor(LevelRules r)
         {
             if (!PIECE_CARDS) return null;
-            string m = !string.IsNullOrEmpty(r.CrateLayout) && r.CrateLayout[0] == '@' ? r.CrateLayout : "";
-            bool frozen = false; if (!string.IsNullOrEmpty(r.Letters)) foreach (char ch in r.Letters) if (char.IsLower(ch)) { frozen = true; break; }
-            foreach (var k in PIECE_KEYS)
-            {
-                bool has = k == "owl" ? r.Ducks > 0 : k == "inkpot" ? m.IndexOf('i') >= 0 : k == "tray" ? (m.IndexOf('r') >= 0 || m.IndexOf('g') >= 0 || m.IndexOf('y') >= 0)
-                         : k == "anchor" ? m.IndexOf('A') >= 0 : k == "lockchest" ? r.ChestLock > 0 : frozen;
-                if (has && !Done(k)) return k;
-            }
+            foreach (var k in PIECE_KEYS) if (LevelHas(r, k) && !Done(k)) return k;
             return null;
+        }
+        /// <summary>Does this level contain the piece? Also used by the How to Play guide (SettingsV2) to list only pieces already met.
+        /// Keys: the PIECE_KEYS plus egg / stone / pig / dynamite.</summary>
+        public static bool LevelHas(LevelRules r, string k)
+        {
+            string m = !string.IsNullOrEmpty(r.CrateLayout) && r.CrateLayout[0] == '@' ? r.CrateLayout : "";
+            switch (k)
+            {
+                case "owl":        return r.Ducks > 0;
+                case "inkpot":     return m.IndexOf('i') >= 0;
+                case "tray":       return m.IndexOf('r') >= 0 || m.IndexOf('g') >= 0 || m.IndexOf('y') >= 0;
+                case "anchor":     return m.IndexOf('A') >= 0;
+                case "lockchest":  return r.ChestLock > 0;
+                case "egg":        return m.IndexOf('e') >= 0;
+                case "stone":      return m.IndexOf('s') >= 0;
+                case "pig":        return r.Safes > 0 && r.SafeSkin == "pig";
+                case "dynamite":   return r.StartTnt >= 0;
+                case "frozenword": if (!string.IsNullOrEmpty(r.Letters)) foreach (char ch in r.Letters) if (char.IsLower(ch)) return true; return false;
+            }
+            return false;
         }
         private bool _piece;
         private const string PREF = "splash_";

@@ -514,6 +514,8 @@ namespace WordDrop
             if (go != null) { go.transform.DOKill(); Destroy(go); }
         }
 
+        public static bool POP_NO_OVERLAP = true; public static float POP_BOOK_SECS = 0.95f;   // how long a pop-up keeps its space (its whole flight)
+        private static readonly List<(Rect r, float until)> s_livePops = new List<(Rect r, float until)>();
         private void AnimatePopTransform(GameObject go, Vector3 at, float halfW, float halfH,
                                          System.Action<float> setAlpha, bool punch = false, bool gold = false, Transform late = null)
         {
@@ -534,6 +536,26 @@ namespace WordDrop
                 {
                     at.y = Mathf.Clamp(at.y, minY, maxY);
                     rise = Mathf.Max(0f, Mathf.Min(rise, maxY - at.y));
+                }
+                // 12-02 NO OVERLAP (Spencer: "on occasion the words overlap eachother, is there a way we can make it that they cannot overlap"):
+                // two words popping in one move sat on each other's letters (crossing words share a centre; stacked words are a row apart).
+                // Each word pop-up now books its rectangle while it is on screen; a new one that would land on a booked rectangle moves
+                // straight up or down - whichever is nearer - until it is clear, staying inside the screen. POP_NO_OVERLAP false = as before.
+                if (POP_NO_OVERLAP && punch)
+                {
+                    float now = Time.unscaledTime; s_livePops.RemoveAll(lp => lp.until < now);
+                    float gapY = _lastCellSize * 0.06f; Vector3 want = at; bool placed = false;
+                    for (int k = 0; k <= 8 && !placed; k++)
+                        for (int sgn = 1; sgn >= -1 && !placed; sgn -= 2)
+                        {
+                            if (k == 0 && sgn < 0) continue;
+                            Vector3 c = want + new Vector3(0f, sgn * k * (halfH * 0.75f + gapY), 0f);
+                            if (minY <= maxY && (c.y < minY || c.y > maxY)) continue;
+                            var r = new Rect(c.x - halfW, c.y - halfH - gapY, halfW * 2f, (halfH + gapY) * 2f); bool hit = false;
+                            for (int li = 0; li < s_livePops.Count && !hit; li++) hit = s_livePops[li].r.Overlaps(r);
+                            if (!hit) { at = c; placed = true; s_livePops.Add((r, now + POP_BOOK_SECS)); }
+                        }
+                    if (placed && at != want) rise = Mathf.Max(0f, Mathf.Min(rise, maxY - at.y));
                 }
                 go.transform.position = at;
             }

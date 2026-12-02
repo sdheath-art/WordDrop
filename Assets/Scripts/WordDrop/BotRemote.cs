@@ -213,10 +213,15 @@ namespace WordDrop
                         // its animation can be filmed without waiting for a board chest; shots may then be as close as 0.05 s.
                         float chestAt = -1f; int chestTier = -1; bool chestRun = kv.TryGetValue("chest", out var cv) && float.TryParse(cv, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out chestAt);
                         if (kv.TryGetValue("tier", out var tv)) int.TryParse(tv, out chestTier);
-                        while (mk.Running && Time.realtimeSinceStartup - w0 < seconds)
+                        // 12-02 help=3 tab=3 scroll=0.5: open the How to Play card 3 s into the watch on that tab (3 = Pieces), scrolled that far down
+                        bool helpHeld = false; float helpAt = -1f, helpScroll = 0f; int helpTab = 3; bool helpRun = kv.TryGetValue("help", out var hv) && float.TryParse(hv, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out helpAt);
+                        if (kv.TryGetValue("tab", out var tbv)) int.TryParse(tbv, out helpTab);
+                        if (kv.TryGetValue("scroll", out var scv)) float.TryParse(scv, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out helpScroll);
+                        while ((mk.Running || helpHeld) && Time.realtimeSinceStartup - w0 < seconds)
                         {
                             float el = Time.realtimeSinceStartup - w0;
                             if (chestRun && chestAt >= 0f && el >= chestAt) { chestAt = -1f; ChestRewardModal.DebugOpen(chestTier); }
+                            if (helpRun && helpAt >= 0f && el >= helpAt) { helpAt = -1f; helpHeld = true; if (mk.Running) mk.StopRun("help card"); SettingsV2.DebugHelp(helpTab, helpScroll); }
                             if (el >= nextShot)
                             {
                                 nextShot = el + Mathf.Max(chestRun ? 0.05f : 0.2f, shot);

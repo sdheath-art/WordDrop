@@ -14,7 +14,7 @@ namespace WordDrop
         public static float DUR = 0.8f, PEAK_AT = 0.30f, HOLD = 0.12f;   // total time; fraction spent growing; seconds held at full size (11-02: was .6 / .35 / 0)
         public static float SIZE = 0.72f;                    // star size as a fraction of the visible tile (11-02 Spencer 'very faint': was .46)
         public static float GLOW_SIZE = 1.5f;                // additive bloom copy behind the star, x the star
-        public static Color GLOW_HDR = Tile.GEM_MAGENTA ? new Color(2.8f, 1.6f, 2.8f, 1f) : Tile.GEM_RUBY ? new Color(3.0f, 1.5f, 1.7f, 1f) : new Color(1.4f, 2.6f, 3.0f, 1f);   // 11-16 ruby: pink-white glint   // HDR cyan-white: blooms (world-space sprite, linear project)
+        public static Color GLOW_HDR = Tile.GEM_GOLD ? new Color(3.0f, 2.5f, 1.2f, 1f) : Tile.GEM_MAGENTA ? new Color(2.8f, 1.6f, 2.8f, 1f) : Tile.GEM_RUBY ? new Color(3.0f, 1.5f, 1.7f, 1f) : new Color(1.4f, 2.6f, 3.0f, 1f);   // 11-16 ruby: pink-white glint   // HDR cyan-white: blooms (world-space sprite, linear project)
         public static Vector2 SPOT = new Vector2(-0.36f, 0.38f);   // star centre from the tile centre, in visible-tile units
 
         private static GemTwinkle s_inst;

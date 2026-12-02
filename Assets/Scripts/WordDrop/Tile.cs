@@ -817,8 +817,15 @@ namespace WordDrop
         /// <summary>🔑 THE ONE PLACE that decides which ARMED face this tile wears.
         /// Three bugs came from ~50 scattered writers to _spriteRenderer.sprite, some consulting
         /// _isGoldPrimed and some not. Precedence lives here: GOLD beats tier, tier beats plain.</summary>
+        /// <summary>12-02 (Spencer, trying the lit swipe tiles: "the last word i made was still the old version of the tile green swap ...
+        /// it changes to the green before exploding for regular words" -> "lets try it and see"): in swipe-to-claim play with the lit
+        /// look on, a CLAIMED word keeps its own tile art and the lit green tint through to the pop - no swap to the green tile, no
+        /// white letters. Only how the armed tile is DRAWN changes; the armed state (HasPrimedGlow, the registry, scoring) is untouched.
+        /// SwipeWordInput.SWIPE_STYLE 0 or 1 = the green tile as before.</summary>
+        public static bool LitArmed => SwipeWordInput.SWIPE_STYLE == 2 && HandManager.CLAIM_MODE && !HandManager.BonusBlastRunning;
         private Sprite ArmedFace()
         {
+            if (LitArmed && !_isStone) { var rf = RestingFaceFor(Letter); if (rf != null) return rf; }
             if (_isGoldPrimed && s_spritePrimedGold != null) return s_spritePrimedGold;
             if (s_spritePrimedTier != null && _primedTier > 0
                 && _primedTier < s_spritePrimedTier.Length
@@ -2575,7 +2582,12 @@ namespace WordDrop
         // 11-16 later: Spencer "i dont like the ruby gems" -> picked Royal Match's own gem colour, PINK-MAGENTA (hue 300, measured
         // from RM gameplay; ~/Desktop/gem_colour_mock2.png). GEM_COLOUR = "magenta" | "ruby" | "teal" picks the art + the matching
         // letter/accent/glow colours below. gem_magenta.png = gem_teal hue-shifted (shape/highlights unchanged).
-        public static string GEM_COLOUR = "teal";   // 11-16 Spencer: back to cyan (tried ruby, then magenta)
+        // 12-02 GOLD (Spencer sent his own faceted gold gem; "the problem with the cyan gem is that it also clashes with the ice later"
+        // - the same complaint as 11-16). Tried on the real board beside ice and beside dynamite / rockets (Screenshots/
+        // gem_colour_options_MOCK.png, gem_ruby_vs_red_MOCK.png): teal merges with ice, ruby merges with the dynamite's red body, gold
+        // clears both and keeps the ordinary navy letter. Art: Tiles/gem_gold (Tools/make_gem_gold.py - his cut + a lip for thickness).
+        public static string GEM_COLOUR = "gold";   // was "teal" (11-16: back to cyan after ruby, then magenta)
+        public static bool   GEM_GOLD => GEM_COLOUR == "gold";
         public static bool   GEM_RUBY => GEM_COLOUR == "ruby";
         public static bool   GEM_MAGENTA => GEM_COLOUR == "magenta";
         public static string GEM_TILE_ASSET = "Tiles/gem_" + GEM_COLOUR;   // 2026-10-28: teal Blender gem (was "Tiles/gem_yellow"; the ARMED gold look keeps gem_yellow)
@@ -2601,7 +2613,7 @@ namespace WordDrop
         private bool _carvedHidLetter;
         private static Sprite s_spriteGem;
         public static Sprite GemSprite => s_spriteGem;
-        public static readonly Color GEM_ACCENT = GEM_MAGENTA ? new Color(0.96f, 0.30f, 0.94f, 1f) : GEM_RUBY ? new Color(0.95f, 0.22f, 0.32f, 1f) : new Color(0.25f, 0.85f, 0.92f, 1f);   // 11-16 ruby   // teal (was gold 1,.82,.15 for the yellow gem)
+        public static readonly Color GEM_ACCENT = GEM_GOLD ? new Color(1f, 0.80f, 0.16f, 1f) : GEM_MAGENTA ? new Color(0.96f, 0.30f, 0.94f, 1f) : GEM_RUBY ? new Color(0.95f, 0.22f, 0.32f, 1f) : new Color(0.25f, 0.85f, 0.92f, 1f);   // 11-16 ruby   // teal (was gold 1,.82,.15 for the yellow gem)
         public bool IsGem { get; private set; }
         /// <summary>Re-apply the plain resting face + white tint (no-op while primed / scored). Refill uses it so a recycled tile
         /// never arrives wearing a previous word's gold/gem face (2026-10-23 "letters turned into gems").</summary>
@@ -4201,7 +4213,7 @@ namespace WordDrop
             // flash. The colour already carries the answer, so stop asking callers to repeat
             // it: any of them can now be sloppy without producing a visible wrong state.
             if (!isGold && ColorsClose(color, PRIMED_GOLD_GLOW)) isGold = true;
-            if (ARMED_LETTER_WHITE && _letterTMP != null && !_letterWhitened && !_isWild)
+            if (ARMED_LETTER_WHITE && _letterTMP != null && !_letterWhitened && !_isWild && !LitArmed)
             {
                 _preArmedLetterColor = _letterTMP.color;
                 _letterTMP.color     = Color.white;
@@ -4609,6 +4621,7 @@ namespace WordDrop
                 // actually reads on screen. Bloom overlay below still gets raw HDR. 2026-07-27.
                 if (_hasDetonationColor)
                     pc = DetonationFaceColor;
+                if (LitArmed) pc = SWIPE_LIT_VALID;   // 12-02: the claimed word stays in the lit look
                 _spriteRenderer.color = pc;
                 if (!PRIMED_ANIMATION) { _staticPrimedApplied = true; _staticPrimedColor = pc; _staticPrimedGold = _isGoldPrimed; }
 
@@ -4878,7 +4891,7 @@ namespace WordDrop
         public static bool  GEM_LIGHT_LETTER = true;
         // 11-02 Spencer picked D ('lets go deep teal', composition/gem_letters/gem_letter_sheet.png): white on mid-teal was too low
         // contrast. Now a DEEP TEAL letter (the gem's dark ramp) with a faint light lip straight under it (the underlay). Was white / 084C5E.
-        public static Color GEM_LETTER_FACE = GEM_MAGENTA ? (Color)new Color32(0x4A, 0x05, 0x4A, 0xFF) : GEM_RUBY ? (Color)new Color32(0x52, 0x04, 0x14, 0xFF) : new Color32(0x04, 0x3E, 0x52, 0xFF), GEM_LETTER_SHADOW = GEM_MAGENTA ? (Color)new Color32(0xFF, 0xCC, 0xFA, 0xC8) : GEM_RUBY ? (Color)new Color32(0xFF, 0xC8, 0xD2, 0xC8) : new Color32(0xBE, 0xFA, 0xFF, 0xC8);   // 11-16 ruby: deep ruby letter + pink lip   // 11-01 Spencer 'a little stronger' (was 0A5668 @ E0)
+        public static Color GEM_LETTER_FACE = GEM_GOLD ? (Color)new Color32(0x02, 0x26, 0x58, 0xFF) /* the ordinary letter navy */ : GEM_MAGENTA ? (Color)new Color32(0x4A, 0x05, 0x4A, 0xFF) : GEM_RUBY ? (Color)new Color32(0x52, 0x04, 0x14, 0xFF) : new Color32(0x04, 0x3E, 0x52, 0xFF), GEM_LETTER_SHADOW = GEM_GOLD ? (Color)new Color32(0xFF, 0xF0, 0xA8, 0xC8) : GEM_MAGENTA ? (Color)new Color32(0xFF, 0xCC, 0xFA, 0xC8) : GEM_RUBY ? (Color)new Color32(0xFF, 0xC8, 0xD2, 0xC8) : new Color32(0xBE, 0xFA, 0xFF, 0xC8);   // 11-16 ruby: deep ruby letter + pink lip   // 11-01 Spencer 'a little stronger' (was 0A5668 @ E0)
         public static bool  GEM_LETTER_OUTLINE = true;    // the underlay: 11-02 = the light lip under the deep-teal letter (11-01: off for white)
         public static float GEM_SHADOW_DILATE = 0.0f, GEM_SHADOW_SOFT = 0.2f;    // 11-02 thin lip (white-letter shadow was .6 / .48)
         private bool _gemLit;
@@ -6288,6 +6301,25 @@ namespace WordDrop
         // signal from word games. A swipe released on a non-word shakes "no" instead of just clicking.
         private bool _swipePreview;
         private Color _swipePrevLetterColor;
+        // 12-02 LIT TILES (Spencer, after a halo round the word: "hard to see and looks a bit odd. you sure the best way wouldnt just be
+        // to have the individual tiles light up themselves when you drag on it?"). Each swiped tile brightens ITSELF and keeps its own
+        // face - a gold gem stays a gem. level 1 = still spelling (lit), 2 = the trace is a real word (lit brighter, tinted green:
+        // "let go now"), 0 = back to its resting colour. Colours above 1 are HDR: they push the art toward white without repainting it.
+        public static Color SWIPE_LIT_SPELL = new Color(1.22f, 1.22f, 1.22f, 1f), SWIPE_LIT_VALID = new Color(0.58f, 1.50f, 0.50f, 1f);   // he: "a bit too weak with the colour" (was .80, 1.50, .74)
+        private bool _swipeLit;
+        public void SetSwipeLit(int level)
+        {
+            if (_spriteRenderer == null || _isStone) return;
+            if (level <= 0) { if (_swipeLit) { _swipeLit = false; if (!_hasPrimedGlow) { ClearBloomGlow(); ApplyRestingColor(); } } return; }
+            if (_hasPrimedGlow || _isShowingScoredSprite) return;   // an armed / scored face owns its colour
+            _swipeLit = true;
+            // 12-02 (Spencer's screenshot of ONE pressed tile glowing white: "should it not carry onto the next tile when im swiping
+            // ... showing that you have selected a number of [letters] on your swipe before turning green"): while still spelling,
+            // every traced tile wears the same white press-glow the first tile gets (an overlay, so it shows on cream where a
+            // brighter tint cannot); when the trace is a real word the glow comes off and the tiles turn the lit green.
+            if (level >= 2) { ClearBloomGlow(); _spriteRenderer.color = SWIPE_LIT_VALID; }
+            else { ApplyRestingColor(); SetBloomGlow(SwipeWordInput.PRESS_GLOW, SwipeWordInput.PRESS_GLOW_ALPHA, forceDesktop: true); }
+        }
         public void SetSwipeValidPreview(bool on)
         {
             if (_spriteRenderer == null) return;

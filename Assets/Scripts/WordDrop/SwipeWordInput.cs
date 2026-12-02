@@ -236,7 +236,8 @@ namespace WordDrop
                 string _rej;
                 bool valid = _path.Count >= RulesEngine.SWIPE_MIN_LENGTH && RulesEngine.Instance != null
                              && RulesEngine.Instance.BuildExplicitMatch(_path, out _rej) != null;
-                for (int i = 0; i < _path.Count; i++) { var vt = grid.GetTile(_path[i].x, _path[i].y); if (vt == null) continue; vt.SetSwipeValidPreview(valid); if (!_litTiles.Contains(vt)) _litTiles.Add(vt); }
+                for (int i = 0; i < _path.Count; i++) { var vt = grid.GetTile(_path[i].x, _path[i].y); if (vt == null) continue; vt.SetSwipeValidPreview(valid && SWIPE_STYLE == 0); if (SWIPE_STYLE == 2) vt.SetSwipeLit(valid ? 2 : 1); if (!_litTiles.Contains(vt)) _litTiles.Add(vt); }
+                ShowBand(grid, SWIPE_STYLE == 1, valid);
                 IsSwiping = true;
                 if (!_abortedSwapSelection)
                 {
@@ -261,12 +262,71 @@ namespace WordDrop
         // out of those cells, so the clear hit whatever had moved in and the lit ones kept the gold "real word" preview face
         // forever (whole rows of them). Clearing now walks the remembered Tile objects.
         private readonly List<Tile> _litTiles = new List<Tile>();
+        // 12-02 SWIPE GLOW (Spencer: "i wonder if the gameplay would look better if swiping a word instead of turning the sprite green it
+        // would just light up the tiles as you swipe"; mocks Screenshots/swipe_highlight_MOCK.png + _v2; a green band was mocked and he
+        // said "i doubt i will like the green band but just a glow + lift would probably look nice"). The tiles keep their own faces
+        // while you swipe (a gold gem stays a gold gem, the letters stay navy) and lift as before; a soft halo of light hugs the traced
+        // letters - warm white while you are still spelling, GREEN and stronger once it is a real word (the "let go now" signal the
+        // green tiles used to give). The halo is one soft frame drawn over the board (order 58, under the FX layer); nothing is put
+        // behind the tiles, so no tile's draw order changes. SWIPE_BAND false = the old green tiles.
+        // SWIPE_STYLE: 0 = the old green tiles, 1 = this halo (he: "hard to see and looks a bit odd"), 2 = each tile lights up itself
+        // (Tile.SetSwipeLit) - the current look.
+        public static int SWIPE_STYLE = 2;
+        public static float BAND_PAD = 0.0f, GLOW_WIDTH_PX = 15f;   // first film: the halo was a thin line a whole gap away from the word - now a wide soft band right on the tiles' edge   // how far the halo's bright line stands off the tiles (cells); its softness in the 96 px sprite
+        public static Color GLOW_SPELL = new Color(1f, 0.96f, 0.82f, 0.7f), GLOW_VALID = new Color(0.5f, 1.7f, 0.4f, 1f);   // second film: the white washed the letters out - a rim of light, not a fill   // HDR: it is added as light
+        private SpriteRenderer _band; private static Sprite s_bandSprite; private static Material s_bandMat;
+        private static Sprite BandSprite()
+        {
+            if (s_bandSprite != null) return s_bandSprite;
+            const int N = 96; float R = 30f, inset = 12f; var tex = new Texture2D(N, N, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var px = new Color32[N * N];
+            for (int y = 0; y < N; y++) for (int x = 0; x < N; x++)
+            {   // distance from a rounded-square LINE set `inset` px inside the texture; brightness falls off softly either side of it
+                float h = N * 0.5f - inset, qx = Mathf.Abs(x + 0.5f - N * 0.5f) - (h - R * 0.6f), qy = Mathf.Abs(y + 0.5f - N * 0.5f) - (h - R * 0.6f);
+                float d = new Vector2(Mathf.Max(qx, 0f), Mathf.Max(qy, 0f)).magnitude + Mathf.Min(Mathf.Max(qx, qy), 0f) - R * 0.6f;
+                float a = Mathf.Exp(-(d * d) / (2f * (GLOW_WIDTH_PX * 0.5f) * (GLOW_WIDTH_PX * 0.5f)));
+                px[y * N + x] = new Color32(255, 255, 255, (byte)(Mathf.Clamp01(a) * 255f));
+            }
+            tex.SetPixels32(px); tex.Apply(false, true);
+            s_bandSprite = Sprite.Create(tex, new Rect(0, 0, N, N), new Vector2(0.5f, 0.5f), 96f, 0, SpriteMeshType.FullRect, new Vector4(40f, 40f, 40f, 40f));
+            return s_bandSprite;
+        }
+        private void ShowBand(GridManager grid, bool on, bool valid)
+        {
+            Tile a = on && grid != null && _path.Count >= 2 ? grid.GetTile(_path[0].x, _path[0].y) : null;
+            if (a == null) { if (_band != null) _band.enabled = false; return; }
+            if (_band == null)
+            {
+                var go = new GameObject("SwipeWordGlow"); go.transform.SetParent(transform, false);
+                _band = go.AddComponent<SpriteRenderer>(); _band.sprite = BandSprite(); _band.drawMode = SpriteDrawMode.Sliced;
+                if (s_bandMat == null) { var sh = Shader.Find("WordDrop/AdditiveSprite"); if (sh != null) s_bandMat = new Material(sh); }
+                if (s_bandMat != null) _band.sharedMaterial = s_bandMat;   // light, not paint
+            }
+            float cell = grid.CellSize, unit = 40f / 96f;   // the sliced corner's size in world units at scale 1
+            float pad = cell * BAND_PAD + (12f / 96f) - cell * 0.02f;   // the bright line lands on the tiles' outer edge
+            Vector3 pa = grid.CellToWorld(_path[0].x, _path[0].y), pb = grid.CellToWorld(_path[_path.Count - 1].x, _path[_path.Count - 1].y), mid = (pa + pb) * 0.5f;
+            _band.size = new Vector2(Mathf.Max(unit * 2f, Mathf.Abs(pb.x - pa.x) + cell + pad * 2f), Mathf.Max(unit * 2f, Mathf.Abs(pb.y - pa.y) + cell + pad * 2f));
+            _band.transform.position = new Vector3(mid.x, mid.y, a.transform.position.z - 0.5f);
+            bool was = _band.enabled, wasValid = _bandValid; _band.enabled = true; _bandValid = valid;
+            _band.color = valid ? GLOW_VALID : GLOW_SPELL;
+            _band.sortingLayerID = a.FaceSortingLayerID; _band.sortingOrder = 58;
+            if (!was || (valid && !wasValid)) _band.transform.localScale = Vector3.one * (valid ? 1.10f : 1.04f);   // a small pulse as it arrives / turns green
+        }
+        private bool _bandValid;
+        private void LateUpdate()
+        {
+            if (_band == null || !_band.enabled) return;
+            if (_band.transform.localScale.x > 1.001f) _band.transform.localScale = Vector3.one * Mathf.MoveTowards(_band.transform.localScale.x, 1f, Time.unscaledDeltaTime * 0.9f);
+            if (_bandValid) { var c = GLOW_VALID; c.a = 0.82f + 0.18f * Mathf.Sin(Time.unscaledTime * 9f); _band.color = c; }   // the valid halo breathes
+            if (!IsSwiping && _litTiles.Count == 0) _band.enabled = false;   // never left on the board
+        }
         private void Highlight(GridManager grid, bool on)
         {
             if (!on)
             {
-                foreach (var lt in _litTiles) { if (lt == null) continue; lt.SetEditSelected(false); lt.SetSwipeValidPreview(false); }
+                foreach (var lt in _litTiles) { if (lt == null) continue; lt.SetEditSelected(false); lt.SetSwipeValidPreview(false); lt.SetSwipeLit(0); }
                 _litTiles.Clear();
+                ShowBand(grid, false, false);
                 return;
             }
             for (int i = 0; i < _path.Count; i++)

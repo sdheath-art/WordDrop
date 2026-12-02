@@ -285,7 +285,7 @@ namespace WordDrop
             for (int r = 0; r < RulesEngine.ROWS; r++)
             {
                 var t = grid.GetTile(c, r);
-                if (t == null || !t.HasPrimedGlow || !t.IsGoldPrimedState) continue;
+                if (t == null || !t.HasPrimedGlow || !t.IsGoldPrimedState || Tile.LitArmed) continue;   // 12-02: with the lit look a claimed word keeps its own art on purpose
                 if (t.ShowingGoldPrimedArt) { _goldSeen.Remove($"{c},{r}"); continue; }
                 if (_goldSeen.Add($"{c},{r}"))
                     Debug.LogWarning($"[INVARIANT] GOLD-ART t={Time.unscaledTime:F2} ({c},{r}) '{t.Letter}' " +
