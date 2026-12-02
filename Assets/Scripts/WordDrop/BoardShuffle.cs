@@ -51,6 +51,7 @@ namespace WordDrop
 
         private void Update()
         {
+            if (POPUP_TEST && SurvivalManager.FullBoardActive && HandManager.Instance != null && HandManager.Instance.IsInteractable && SurvivalManager.Instance != null && SurvivalManager.Instance.CurrentStageMovesRemaining < SurvivalManager.Instance.CurrentStageMoveBudget) { POPUP_TEST = false; var tp = ShowPopup("Out of words!", "Shuffling the board"); if (tp != null) Destroy(tp, 3f); }
             if (!ON || Running) return;
             if (!BoardIdle()) { _stillSince = -1f; return; }
             if (_stillSince < 0f) _stillSince = Time.unscaledTime;
@@ -223,24 +224,44 @@ namespace WordDrop
         /// BONUS! pill cheesy).</summary>
         /// <summary>11-30: the "out of words" bubble - the tutorial bubble art (UI/Panel/tut_bubble) with the game's button font, popped in
         /// over the middle of the screen on its own canvas. Returns the canvas object (has a CanvasGroup) or null.</summary>
+        // 12-02 (Spencer: "the out of words shuffling pill looks weird, its cut wrong and it looks out of place with the look of our
+        // game"; picked B from Screenshots/out_of_words_MOCK.png). Was the tutorial's cream speech bubble 9-sliced into a box too short
+        // for its corners (rim twice as thick, a notch on each side). Now a panel of the level card's family: gold rim with a darker
+        // lip, purple face with a darker foot, cream lettering with a dark outline. Built from rounded rectangles - no art to cut.
+        public static bool POPUP_TEST;   // TEMP (filming): set true to show the notice once for 3 s
         private static GameObject ShowPopup(string title, string sub)
         {
-            var btex = Resources.Load<Texture2D>("UI/Panel/tut_bubble"); if (btex == null) return null;
             var root = new GameObject("ShufflePopup", typeof(Canvas), typeof(UnityEngine.UI.CanvasScaler), typeof(CanvasGroup));
             var cv = root.GetComponent<Canvas>(); cv.renderMode = RenderMode.ScreenSpaceOverlay; cv.sortingOrder = 140;
             var sc = root.GetComponent<UnityEngine.UI.CanvasScaler>(); sc.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(720f, 1560f); sc.matchWidthOrHeight = 0f;
             var cg = root.GetComponent<CanvasGroup>(); cg.blocksRaycasts = false; cg.interactable = false; cg.alpha = 0f;
-            var p = new GameObject("Bubble", typeof(RectTransform), typeof(UnityEngine.UI.Image)); p.transform.SetParent(root.transform, false);
-            var rt = (RectTransform)p.transform; rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f); rt.pivot = new Vector2(0.5f, 0.5f); rt.sizeDelta = new Vector2(560f, 236f); rt.anchoredPosition = new Vector2(0f, 40f);
-            var img = p.GetComponent<UnityEngine.UI.Image>(); img.raycastTarget = false; img.type = UnityEngine.UI.Image.Type.Sliced;
-            float bb = TutorialOverlay.GOLD_BORDER;
-            img.sprite = Sprite.Create(btex, new Rect(0, 0, btex.width, btex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(bb, bb, bb, bb));
-            var tg = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI)); tg.transform.SetParent(rt, false);
-            var tr = (RectTransform)tg.transform; tr.anchorMin = Vector2.zero; tr.anchorMax = Vector2.one; tr.offsetMin = new Vector2(24f, 18f); tr.offsetMax = new Vector2(-24f, -18f);
-            var t = tg.GetComponent<TextMeshProUGUI>(); t.raycastTarget = false; t.richText = true;
-            var bf = Resources.Load<TMP_FontAsset>("WordSlop Button SDF"); if (bf != null) { t.font = bf; t.fontSharedMaterial = bf.material; }
-            t.alignment = TextAlignmentOptions.Center; t.color = LevelIntroModal.V2_LABEL_INK; t.fontSize = 46f; t.textWrappingMode = TextWrappingModes.NoWrap;
-            t.text = title + "\n<size=66%>" + sub + "</size>";
+            var p = new GameObject("Panel", typeof(RectTransform)); p.transform.SetParent(root.transform, false);
+            var rt = (RectTransform)p.transform; rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f); rt.pivot = new Vector2(0.5f, 0.5f); rt.sizeDelta = new Vector2(520f, 200f); rt.anchoredPosition = new Vector2(0f, 40f);
+            RectTransform Layer(string n, Color32 col, float l, float b, float r, float t, int radius)
+            {
+                var g = new GameObject(n, typeof(RectTransform), typeof(UnityEngine.UI.Image)); g.transform.SetParent(rt, false);
+                var lr = (RectTransform)g.transform; lr.anchorMin = Vector2.zero; lr.anchorMax = Vector2.one; lr.offsetMin = new Vector2(l, b); lr.offsetMax = new Vector2(-r, -t);
+                var im = g.GetComponent<UnityEngine.UI.Image>(); im.sprite = MenuUI.GetRoundedRectSprite(radius); im.type = UnityEngine.UI.Image.Type.Sliced; im.color = col; im.raycastTarget = false;
+                return lr;
+            }
+            Layer("Shadow", new Color32(0x14, 0x0A, 0x32, 0x70), -2f, -16f, -2f, 8f, 44);
+            Layer("RimLip",  new Color32(0xB0, 0x68, 0x12, 0xFF), 0f, -8f, 0f, 8f, 44);
+            Layer("Rim",     new Color32(0xFF, 0xC8, 0x28, 0xFF), 0f, 0f, 0f, 0f, 44);
+            Layer("RimHi",   new Color32(0xFF, 0xE8, 0x6E, 0xFF), 4f, 6f, 4f, 4f, 40);
+            Layer("Rim2",    new Color32(0xFF, 0xC8, 0x28, 0xFF), 7f, 9f, 7f, 7f, 38);
+            Layer("FaceFoot", new Color32(0x2E, 0x1A, 0x6E, 0xFF), 12f, 14f, 12f, 12f, 34);
+            Layer("Face",    new Color32(0x5C, 0x34, 0xBE, 0xFF), 12f, 22f, 12f, 12f, 34);
+            var bf = Resources.Load<TMP_FontAsset>("WordSlop Button SDF");
+            void Line(string txt, float size, float y, float outline)
+            {
+                var tg = new GameObject("Text", typeof(RectTransform), typeof(TextMeshProUGUI)); tg.transform.SetParent(rt, false);
+                var tr = (RectTransform)tg.transform; tr.anchorMin = new Vector2(0f, 0.5f); tr.anchorMax = new Vector2(1f, 0.5f); tr.sizeDelta = new Vector2(-40f, 80f); tr.anchoredPosition = new Vector2(0f, y);
+                var t = tg.GetComponent<TextMeshProUGUI>(); t.raycastTarget = false; if (bf != null) t.font = bf;
+                t.alignment = TextAlignmentOptions.Center; t.color = new Color32(0xFF, 0xF4, 0xD6, 0xFF); t.fontSize = size; t.textWrappingMode = TextWrappingModes.NoWrap; t.text = txt;
+                t.enableAutoSizing = true; t.fontSizeMax = size; t.fontSizeMin = size * 0.6f;
+                var m = t.fontMaterial; m.EnableKeyword("OUTLINE_ON"); t.outlineColor = new Color32(0x28, 0x14, 0x60, 0xFF); t.outlineWidth = outline; t.UpdateMeshPadding();
+            }
+            Line(title, 54f, 30f, 0.26f); Line(sub, 30f, -34f, 0.24f);
             rt.localScale = Vector3.one * 0.7f; rt.DOScale(1f, 0.28f).SetEase(Ease.OutBack, 1.8f).SetUpdate(true); cg.DOFade(1f, 0.18f).SetUpdate(true);
             return root;
         }
