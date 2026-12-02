@@ -4583,7 +4583,7 @@ case RulesEngine.ResolutionPhase.Complete:
                 Vector3 mid = Tile.ShelfCentreWorld(anchor, grid.CellSize) + new Vector3(grid.BoardSlideOffsetX, 0f, -0.4f); float size = Tile.ShelfWorldSize(grid.CellSize);
                 if (left > 0)
                 {
-                    if (t != null) { t.SetShelf(1, left); t.PunchShelf(1.2f); }
+                    if (t != null) { t.SetShelf(1, left); t.PunchShelf(0.9f); t.RattleShelf(grid.CellSize); }   // 12-02 pass 2: the squash was fighting the rattle (1.6 -> 0.9)
                     SafeSparks(mid, grid.CellSize, SAFE_HIT_SPARKS, 1f); GridManager.Instance?.ShakeBoard(SAFE_HIT_SHAKE, 0.12f); HapticsManager.Medium();
                     GameAudio.Instance?.PlayCrateKnock(); GameAudio.Instance?.PlayCoinLand();
                     return;
@@ -4593,7 +4593,11 @@ case RulesEngine.ResolutionPhase.Complete:
                 WordDropFX.Instance?.PlayChestCoinBurst(mid, size); WordDropFX.Instance?.PlayPigSmash(mid, size); SafeSparks(mid, size * 0.5f, SAFE_OPEN_SPARKS, 1.4f);
                 if (GameAudio.Instance != null && GameAudio.Instance.HasKit("safe_open")) GameAudio.Instance.PlayKit("safe_open"); else GameAudio.Instance?.PlayCrateBreak();
                 CoinWallet.Add(pigCoins); SurvivalManager.PendingBonusCoins += pigCoins; LevelMapPanel.Instance?.AddPendingCoinReward(pigCoins);
-                HUDManager.Instance?.SpawnBonusCoins(new List<Vector3> { mid, mid + new Vector3(size * 0.2f, size * 0.1f, 0f), mid + new Vector3(-size * 0.2f, size * 0.08f, 0f) }, pigCoins);
+                // 12-02 (Spencer: "a piggy bank implies it has coins in it ... have some coins explode out and travel to the top of the hud"):
+                // SpawnBonusCoins only flies coins while the end-of-level reward counter is up, so a pig smashed DURING a level paid its
+                // 10 coins with nothing to see. Mid-level it now uses the treasure's coin flight (spinning coins fan out and stream up to the HUD).
+                if (HUDManager.Instance != null && !HUDManager.Instance.RewardMode) ChestRewardModal.CoinPurse(mid, pigCoins);   // 12-02 pass 2: into the coin purse plate, like a chest's coin prize (was: straight to the HUD)
+                else HUDManager.Instance?.SpawnBonusCoins(new List<Vector3> { mid, mid + new Vector3(size * 0.2f, size * 0.1f, 0f), mid + new Vector3(-size * 0.2f, size * 0.08f, 0f) }, pigCoins);
                 WDLog.Log($"[Pig] smashed at ({a.x},{a.y}) -> +{pigCoins} coins");
                 return;
             }

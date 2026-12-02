@@ -1932,14 +1932,25 @@ namespace WordDrop
             if (REVEAL_CHEST_GLOW)
             {
                 float gs = CHEST_GLOW_SIZE * k;
-                glow.gameObject.SetActive(true); glow.color = new Color(1f, 0.85f, 0.45f, 0.75f);
+                // 12-02 (Spencer, after the chest's hot-centre glow went in: "can we change the glow on the spellbound screen to match the
+                // glow from our chest screen?"): the same recipe as ChestRewardModal's rewards - an orange body, a lighter ring and a
+                // white-hot heart behind the coins, with the SOFT ray picture (no spikes) at the chest's size and strength. HOT_GLOW false =
+                // the 11-27 even gold glow with the old rays.
+                glow.gameObject.SetActive(true); glow.color = HOT_GLOW ? new Color(1f, 0.50f, 0.04f, 0.95f) : new Color(1f, 0.85f, 0.45f, 0.75f);
                 grt.sizeDelta = Vector2.one * gs; grt.anchoredPosition = new Vector2(0f, cy);
-                var rtex = Resources.Load<Texture2D>("UI/Chest/glow_rays");
+                if (HOT_GLOW)
+                    for (int g = 0; g < 2; g++)
+                    {
+                        var hot = ProgressComet.AddFx(grt, ProgressComet.GlowSprite, g == 0 ? new Color(1f, 0.81f, 0.27f, 0.85f) : new Color(1f, 0.99f, 0.90f, 1f), gs * (g == 0 ? ChestRewardModal.HOT_RING : ChestRewardModal.HOT_HEART));
+                        hot.name = g == 0 ? "Ring" : "Heart"; hot.raycastTarget = false; hot.rectTransform.anchorMin = hot.rectTransform.anchorMax = new Vector2(0.5f, 0.5f); hot.rectTransform.anchoredPosition = Vector2.zero;
+                    }
+                float raysK = HOT_GLOW ? ChestRewardModal.RAYS_SIZE : 0.95f;
+                var rtex = (HOT_GLOW ? Resources.Load<Texture2D>("UI/Chest/glow_rays_soft") : null) ?? Resources.Load<Texture2D>("UI/Chest/glow_rays");
                 if (rtex != null)
                 {
-                    var rays = ProgressComet.AddFx(root, Sprite.Create(rtex, new Rect(0, 0, rtex.width, rtex.height), new Vector2(0.5f, 0.5f), 100f), new Color(1f, 0.88f, 0.5f, 1f), gs * 0.95f);
+                    var rays = ProgressComet.AddFx(root, Sprite.Create(rtex, new Rect(0, 0, rtex.width, rtex.height), new Vector2(0.5f, 0.5f), 100f), HOT_GLOW ? new Color(1f, 0.69f, 0.16f, ChestRewardModal.RAYS_ALPHA) : new Color(1f, 0.88f, 0.5f, 1f), gs * raysK);
                     rays.name = "ChestGlowRays"; rays.raycastTarget = false; rays.transform.SetSiblingIndex(glow.transform.GetSiblingIndex() + 1);
-                    var rrt = rays.rectTransform; rrt.anchorMin = rrt.anchorMax = new Vector2(0.5f, 0.5f); rrt.pivot = new Vector2(0.5f, 0.5f); rrt.anchoredPosition = new Vector2(0f, cy); rrt.sizeDelta = Vector2.one * gs * 0.95f;
+                    var rrt = rays.rectTransform; rrt.anchorMin = rrt.anchorMax = new Vector2(0.5f, 0.5f); rrt.pivot = new Vector2(0.5f, 0.5f); rrt.anchoredPosition = new Vector2(0f, cy); rrt.sizeDelta = Vector2.one * gs * raysK;
                     rrt.localScale = Vector3.zero;
                     rrt.DOScale(1f, 0.4f).SetEase(Ease.OutBack, 1.4f).SetDelay(0.3f).SetUpdate(true).SetLink(rays.gameObject);
                     rrt.DOLocalRotate(new Vector3(0f, 0f, 360f), 24f, RotateMode.FastBeyond360).SetEase(Ease.Linear).SetLoops(-1, LoopType.Restart).SetUpdate(true).SetLink(rays.gameObject);
@@ -2295,6 +2306,7 @@ namespace WordDrop
         public static float REVEAL_TITLE_ARCH = 0.20f;
         // 11-06 Spencer: "instead of well done ... another word or phrase to set ourselves apart" -> "Spellbound!" (word game +
         // fairytale). HERO_GOLD = the gold hero style (also MechanicSplash titles). false = cream "Well Done!" as before.
+        public static bool   HOT_GLOW = true;   // 12-02: the Spellbound glow uses the chest's hot-centre recipe + soft rays
         public static bool   REVEAL_CHEST_GLOW = true; public static float CHEST_GLOW_SIZE = 1015f;   // 11-27: the treasure-chest glow behind the coin pile (size in mock px, 1179 wide)
         public static bool   HERO_GOLD  = true;
         /// <summary>11-06: THE hero text recipe ("Spellbound!" - Spencer: "perfectly what i like"), shared with the MechanicSplash

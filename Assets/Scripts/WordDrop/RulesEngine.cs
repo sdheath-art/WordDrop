@@ -2598,6 +2598,12 @@ namespace WordDrop
             ["corners2"]  = "......./#.....#/......./.#####./.#####./.#####./.#####./......./#.....#",   // 12-01: corner pockets with the top pair one row down - a piece is never placed on the top row, so the first version lost its two top trays
             ["owlcol_r"]  = "####.##/####.##/####.##/####.##/####.##/####.##/####.##/####.##/####.##",   // 12-01: the owl strip on the right
             ["owlcol"]    = "##.####/##.####/##.####/##.####/##.####/##.####/##.####/##.####/##.####",   // 12-01 puzzle (Spencer): a two-wide owl strip standing by itself beside a 4-wide board
+            // 12-02 (Spencer after batch 3: "i didnt see a lot of variation with the board layouts lets try to add some more different
+            // patterns of board styles" - eight of the ten were the plain rectangle): new outlines for the ice area.
+            ["peaks"]     = "#.#.#.#/#######/#######/#######/#######/#######/#######/#######/#######",   // a row of teeth along the top, like a mountain ridge
+            ["igloo"]     = "..###../.#####./#######/#######/#######/#######/###.###/###.###/###.###",   // a dome with a doorway
+            ["diamond"]   = "...#.../..###../.#####./#######/#######/#######/.#####./..###../...#...",
+            ["lake"]      = "#######/#######/#######/##...##/##...##/##...##/#######/#######/#######",   // a ring of letters round a frozen pond
             ["tee"]       = "#######/#######/#######/.#####./.#####./.#####./.#####./.#####./.#####.",
             ["keyhole"]   = "..###../.#####./#######/#######/#######/.#####./..###../..###../..###..",
             ["castle"]    = "#.#.#.#/#######/#######/#######/#######/#######/#######/#######/#######",
@@ -8475,6 +8481,18 @@ namespace WordDrop
             }
             return false;
         }
+        /// <summary>12-02 THE WELL (Spencer on level 60: "covering around the reward chest with the anchors and having just one slot opening
+        /// that they have to make a word in that spot to open it"). A chest with anchor blocks on two or more of its sides is ANCHORED:
+        /// no blast (rocket, bomb, dynamite, tome) opens it - only a word spelled through the open square beside it. Without this a
+        /// rocket down the column skipped the puzzle (ChestGuarded ignores walls, for The Vault Shot). false = old rule.</summary>
+        public static bool ANCHORED_CHESTS = true;
+        private bool ChestAnchored(Vector2Int p)
+        {
+            if (!ANCHORED_CHESTS) return false;
+            int n = 0; int[] dx = { 1, -1, 0, 0 }, dy = { 0, 0, 1, -1 };
+            for (int i = 0; i < 4; i++) { int x = p.x + dx[i], y = p.y + dy[i]; if (InBounds(x, y) && _board[x, y] != null && _board[x, y].IsStone && IsAnchor(_board[x, y].CrateKind)) n++; }
+            return n >= 2;
+        }
         /// <summary>Lock every chest on the board to words of this many letters or more.</summary>
         public int LockChests(int minLen)
         {
@@ -9165,7 +9183,7 @@ namespace WordDrop
                             // no-refill column (the key letter - losing it would make the level unsolvable). Crates there do break.
                             if (HasFixedLetters && (d.IsFrozen || (!d.IsStone && IsPuzzleCol(p.x)))) continue;
                             if (IsWordLocked(d)) continue;   // 11-30: a lettered / length-locked piece only opens to its word
-                            if (IsChest(d.CrateKind) && ChestGuarded(p)) continue;   // 11-30: a blast cannot reach a chest that is still boxed in
+                            if (IsChest(d.CrateKind) && (ChestGuarded(p) || ChestAnchored(p))) continue;   // 11-30: a blast cannot reach a chest that is still boxed in
                             if (d.ShelfPart > 0) { ShelfHit(p, d); continue; }   // BOOKSHELF: a blast knocks one book (the shelf clears itself on the last)
                             if (d.TreasureHits > 0) { if (!TreasureHit(p, d)) continue; _stepTotalScore += ICE_BOUNTY; }   // treasure: one band per hit, opens on the last
                             else if (d.IsStone && SurvivalManager.FullBoardActive) { if (!CrateHit(p, d)) continue; CratesBroken++; _stepTotalScore += ICE_BOUNTY; }   // full board: specials smash crates (Royal Match boxes); 11-03 multi-hit: one layer per blast

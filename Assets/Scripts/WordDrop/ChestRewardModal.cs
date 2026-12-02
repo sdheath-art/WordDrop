@@ -49,7 +49,7 @@ namespace WordDrop
         // dims, the chest lands big and shakes, a tap bursts it open, three beams of light fan up with reward icons racing along them
         // like slot reels, and each beam stops in turn on one reward (a bigger burst for rare / epic). The three landed rewards are
         // the pick. A tap during the spin lands everything at once. All unscaled time. ──
-        public static float SPIN_FIRST = 1.9f, SPIN_GAP = 0.7f, BEAM_LEN = 1250f, BEAM_W = 150f, BEAM_ANGLE = 18f, LAND_AT = 455f;   // beams run off the top of the screen; rewards land LAND_AT up them
+        public static float SPIN_FIRST = 1.9f, SPIN_GAP = 0.7f, BEAM_LEN = 1250f, BEAM_W = 250f /* 12-02 Spencer picked "widest" from the in-game captures (was 150) */, BEAM_ANGLE = 18f, LAND_AT = 455f;   // beams run off the top of the screen; rewards land LAND_AT up them
         private Canvas _canvas; private RectTransform _root; private float _settled;
         public static float TITLE_STROKE = 0.30f, DIM = 0.93f, TOP_SHADE = 0.75f;   // title outline width; how dark the board goes; extra darkness behind the title (fades out below it)
         public static int TEST_KIND = -1;         // TEMPORARY test hook (BotRemote set=): force every card to one reward kind
@@ -735,7 +735,8 @@ namespace WordDrop
             if (!Open || _stage != 2) return;
             _stage = 3; var r = _rolled[i];
             WDLog.Log($"[Chest] picked {r.title}");
-            StopAllCoroutines(); StartCoroutine(Claim(r, i));
+            StopAllCoroutines(); s_purseBusy = false; { var stray = transform.Find("CoinPurseCanvas"); if (stray != null) Destroy(stray.gameObject); }   // 12-02: a coin purse cut off by the chest event
+            StartCoroutine(Claim(r, i));
         }
 
         private static Vector2 ScreenOf(RectTransform rt)
@@ -763,7 +764,7 @@ namespace WordDrop
             // ── where it goes, and what happens there ──
             var targets = new List<Vector2>(); RectTransform jolt = null; System.Action<int, int> onLand = null; string plus = "+" + r.amount;
             Texture2D icon = r.kind == Kind.Moves ? Resources.Load<Texture2D>("UI/Chest/moves") : IconFor(r);
-            RectTransform purse = null; TMPro.TextMeshProUGUI purseNum = null; int coinsShown = 0; float purseY = PURSE_Y;
+            RectTransform purse = null; TMPro.TextMeshProUGUI purseNum = null; int coinsShown = 0; float purseY = PURSE_Y; Vector2? plusAt = null;
             switch (r.kind)
             {
                 case Kind.Moves:
@@ -800,7 +801,11 @@ namespace WordDrop
                     }
                     Pic("Plate", purse, new Vector2(0.5f, 0.5f), new Vector2(250f, 112f), Resources.Load<Texture2D>("UI/Chest/tag_rare"), Color.white);
                     bool bombArt = r.icon == "special_bomb";
-                    Pic("Icon", purse, new Vector2(0.5f, 0.5f), new Vector2(84f, 84f), icon, Color.white).rectTransform.anchoredPosition = new Vector2(-60.6f, bombArt ? 8.6f : 3.5f);
+                    // 12-02 (seen in his recording: the rocket sat small on the plate - only the bomb's art had been measured). Each icon is
+                    // sized by its ART: the rocket's picture is a slim 298 x 436 of 512, the orb's 409 x 425, the bomb's 470 x 481 of 515.
+                    float isz2 = r.icon == "special_rocket" ? 117f : r.icon == "special_disco" ? 96f : 84f;
+                    Pic("Icon", purse, new Vector2(0.5f, 0.5f), new Vector2(isz2, isz2), icon, Color.white).rectTransform.anchoredPosition = new Vector2(-60.6f, bombArt ? 8.6f : 3.5f);
+                    plusAt = new Vector2(122f, fr.rect.height * 0.5f - purseY - 30f);   // the "+1" rises beside the plate's right end, clear of the owl ring (it was over the icon, at the left end)
                     purseNum = Txt("Total", purse, new Vector2(0.5f, 0.5f), new Vector2(110f, 56f), "\u00D7" + had, 44, Color.white); purseNum.rectTransform.anchoredPosition = new Vector2(29.8f, 3.5f);
                     jolt = purse; targets.Add(new Vector2(-60.6f, fr.rect.height * 0.5f - purseY + 3.5f));
                     onLand = (k, n) => { if (purseNum != null) purseNum.text = "\u00D7" + (had + r.amount); };
@@ -832,7 +837,7 @@ namespace WordDrop
                 {
                     landed++; onLand?.Invoke(kk, nFly);
                     if (jolt != null) StartCoroutine(Jolt(jolt));
-                    if (plus != null && kk == nFly - 1) StartCoroutine(FloatText(fr, targets[kk] + new Vector2(0f, 34f), plus));
+                    if (plus != null && kk == nFly - 1) StartCoroutine(FloatText(fr, plusAt ?? (targets[kk] + new Vector2(0f, 34f)), plus));
                     GameAudio.Instance?.PlayCoinLand(); if (kk == 0) HapticsManager.Medium();
                 }));
             }
@@ -843,6 +848,55 @@ namespace WordDrop
             float hold = 0f; while (hold < 0.55f) { hold += Time.unscaledDeltaTime; yield return null; }
             if (purse != null) { t = 0f; while (t < 0.25f) { t += Time.unscaledDeltaTime; float k2 = Mathf.Clamp01(t / 0.25f); purse.anchoredPosition = new Vector2(0f, Mathf.Lerp(-purseY, 90f, k2 * k2)); yield return null; } }
             Open = false; cg.alpha = 1f; _canvas.gameObject.SetActive(false); Destroy(cgo);
+        }
+
+        // 12-02 THE COIN PURSE, OUTSIDE THE CHEST (Spencer on the smashed piggy bank: "maybe that pill shaped bar should come to accept
+        // the coins just like after the treasure chest ... rather than it just landing on the HUD. at least then it matches our
+        // convention"): the same plate the chest's coin prize uses drops in under the HUD, the coins fly from the board into it, the
+        // total counts up, it lifts away. The caller has ALREADY paid the coins; `total` is the balance to finish on.
+        private static bool s_purseBusy;
+        public static void CoinPurse(Vector3 world, int amount)
+        {
+            if (amount <= 0 || Camera.main == null) return;
+            if (s_inst == null) Boot();
+            if (s_inst == null || Open) return;   // the chest event owns the screen - the coins are paid either way
+            s_inst.StartCoroutine(s_inst.PurseRoutine(Camera.main.WorldToScreenPoint(world), amount, CoinWallet.Balance));
+        }
+        private System.Collections.IEnumerator PurseRoutine(Vector2 fromScreen, int amount, int total)
+        {
+            float waited = 0f; while (s_purseBusy && waited < 4f) { waited += Time.unscaledDeltaTime; yield return null; }   // two pigs at once: one purse after the other
+            s_purseBusy = true; LoadArt();
+            var cgo = new GameObject("CoinPurseCanvas"); cgo.transform.SetParent(transform, false);
+            var cv = cgo.AddComponent<Canvas>(); cv.renderMode = RenderMode.ScreenSpaceOverlay; cv.sortingOrder = 149;   // under the chest event (150)
+            var sc = cgo.AddComponent<CanvasScaler>(); sc.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize; sc.referenceResolution = new Vector2(540f, 960f); sc.matchWidthOrHeight = 0.5f;
+            var fr = cgo.GetComponent<RectTransform>();
+            yield return null; Canvas.ForceUpdateCanvases();
+            int from = total - amount;
+            var purse = Node("Purse", fr, new Vector2(0.5f, 1f), new Vector2(230f, 115f), new Vector2(0.5f, 0.5f)); purse.anchoredPosition = new Vector2(0f, 90f);
+            Pic("Plate", purse, new Vector2(0.5f, 0.5f), new Vector2(230f, 115f), Resources.Load<Texture2D>("UI/Chest/tag_rare"), Color.white);
+            Pic("Coin", purse, new Vector2(0.27f, 0.5f), new Vector2(56f, 56f), s_icons[0], Color.white);
+            var num = Txt("Total", purse, new Vector2(0.60f, 0.5f), new Vector2(120f, 44f), from.ToString("N0"), 30, Color.white);
+            Vector2 start = ToLocal(fr, fromScreen), target = new Vector2(-34f, fr.rect.height * 0.5f - PURSE_Y);
+            int flyers = Mathf.Clamp(amount / 2, 3, 6), landed = 0;
+            for (int k = 0; k < flyers; k++)
+            {
+                var img = Pic("Fly" + k, fr, new Vector2(0.5f, 0.5f), new Vector2(74f, 74f), s_icons[0], Color.white);
+                img.rectTransform.anchoredPosition = start + new Vector2(Random.Range(-22f, 22f), Random.Range(-14f, 14f)); img.color = new Color(1f, 1f, 1f, 0f);
+                int kk = k; Vector2 st = img.rectTransform.anchoredPosition;
+                StartCoroutine(Fly(fr, img, st, target, 0.22f + k * 0.07f, 0, () =>
+                {
+                    landed++; if (num != null) num.text = Mathf.RoundToInt(Mathf.Lerp(from, total, landed / (float)flyers)).ToString("N0");
+                    if (purse != null) StartCoroutine(Jolt(purse));
+                    if (kk == flyers - 1) StartCoroutine(FloatText(fr, target + new Vector2(0f, 34f), "+" + amount));
+                    GameAudio.Instance?.PlayCoinLand();
+                }));
+            }
+            float t = 0f;
+            while (t < 0.3f) { t += Time.unscaledDeltaTime; float k2 = Mathf.Clamp01(t / 0.3f); if (purse != null) purse.anchoredPosition = new Vector2(0f, Mathf.Lerp(90f, -PURSE_Y, 1f - Mathf.Pow(1f - k2, 3f))); yield return null; }
+            float guard = 0f; while (landed < flyers && guard < 3f) { guard += Time.unscaledDeltaTime; yield return null; }
+            float hold = 0f; while (hold < 0.7f) { hold += Time.unscaledDeltaTime; yield return null; }
+            t = 0f; while (t < 0.25f) { t += Time.unscaledDeltaTime; float k2 = Mathf.Clamp01(t / 0.25f); if (purse != null) purse.anchoredPosition = new Vector2(0f, Mathf.Lerp(-PURSE_Y, 90f, k2 * k2)); yield return null; }
+            Destroy(cgo); s_purseBusy = false;
         }
 
         private System.Collections.IEnumerator Fly(RectTransform layer, RawImage img, Vector2 from, Vector2 to, float delay, int tier, System.Action land)

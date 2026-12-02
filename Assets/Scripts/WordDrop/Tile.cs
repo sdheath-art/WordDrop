@@ -2944,6 +2944,19 @@ namespace WordDrop
             }
             return cracked ? (s_pigCracked ?? s_pig) : s_pig;
         }
+        // 12-02 (Spencer: "the first hit on the piggy bank should maybe show a little bit of damage or cracking but not how cracked it
+        // is on the second hit" - a 3-hit pig showed NOTHING after hit one, then the full cracks): three looks. Whole until it is hit;
+        // LIGHT cracks (Blockers/pig_cracked_light, Tools/make_pig_light_crack.py - two short cracks) once it has taken a hit; the
+        // heavy cracks from half its hits onward, as before.
+        private static Sprite s_pigLight; private static bool s_pigLightTried;
+        public static Sprite PigSpriteFor(int left, int total)
+        {
+            total = Mathf.Max(1, total);
+            if (left >= total) return PigSprite(false);
+            if (left * 2 <= total) return PigSprite(true);
+            if (!s_pigLightTried) { s_pigLightTried = true; var t = Resources.Load<Texture2D>("Blockers/pig_cracked_light"); if (t != null) s_pigLight = Sprite.Create(t, new Rect(0, 0, t.width, t.height), new Vector2(0.5f, 0.5f), t.width); }
+            return s_pigLight ?? PigSprite(false);
+        }
         public static bool PigNow => RulesEngine.SafeIsPig && PigSprite(false) != null;
         public static Sprite SafeSprite { get { LoadSafeArt(); return PigNow ? PigSprite(false) : s_safeSprite; } }
         public static Sprite SafeOpenSprite { get { LoadSafeArt(); return s_safeOpenSprite; } }
@@ -3067,7 +3080,7 @@ namespace WordDrop
                 LoadSafeArt();
                 if (PigNow)
                 {   // 11-27 piggy bank: whole, then cracked from half its hits on; no lamps
-                    _shelfSR.sprite = PigSprite(ShelfBooks * 2 <= Mathf.Max(1, RulesEngine.SafeHitsNow));
+                    _shelfSR.sprite = PigSpriteFor(ShelfBooks, RulesEngine.SafeHitsNow);
                     for (int i = 0; i < _shelfBookSR.Length; i++) _shelfBookSR[i].gameObject.SetActive(false);
                     return;
                 }
@@ -3112,6 +3125,30 @@ namespace WordDrop
             seq.Append(tr.DOScale(new Vector3(b.x * (1f - k * 0.5f), b.y * (1f + k * 0.6f), b.z), 0.08f).SetEase(Ease.InOutQuad));
             seq.Append(tr.DOScale(b, 0.22f).SetEase(Ease.OutBack, 2.4f));
             tr.DOPunchRotation(new Vector3(0f, 0f, 3.5f * strength * (Random.value < 0.5f ? -1f : 1f)), 0.35f, 7, 0.6f);
+        }
+        /// <summary>12-02 (Spencer on the piggy bank: "when the pig takes damage it should look like its been hit when the explosion
+        /// happens by rattling or something" - the squash alone, 10% for a third of a second, did not read): the 2x2 piece is KNOCKED -
+        /// it jumps off its spot and rattles back and forth (position + a wide tilt wobble), flashes white, then settles exactly home.</summary>
+        // 12-02 pass 2 (his recording Movie_051, "the right idea but its a little too jerky"): the first version flipped direction ~11 times
+        // a second with an 11 degree tilt and a one-frame full-white flash - frame by frame the pig teleported. Now ~4 swings a second
+        // that start from rest (no random phase), a smaller tilt, and a soft flash that fades instead of snapping.
+        public static float RATTLE_TIME = 0.55f, RATTLE_DIST = 0.085f, RATTLE_TILT = 7f, RATTLE_HZ = 4.2f, RATTLE_FLASH = 0.45f;
+        public void RattleShelf(float cell)
+        {
+            if (_shelfGO == null || !_shelfGO.activeSelf) return;
+            var tr = _shelfGO.transform; Vector3 home = tr.localPosition; Quaternion rot0 = tr.localRotation;
+            DOTween.Kill(_shelfGO, true);
+            float t = 0f, dir = Random.value < 0.5f ? -1f : 1f, w = RATTLE_HZ * Mathf.PI * 2f; var sr = _shelfGO.GetComponent<SpriteRenderer>(); Color c0 = sr != null ? sr.color : Color.white;
+            DOTween.To(() => t, v =>
+            {
+                t = v; if (tr == null) return;
+                float k = Mathf.Clamp01(t / RATTLE_TIME), fall = (1f - k) * (1f - k);
+                tr.localPosition = home + new Vector3(Mathf.Sin(t * w) * dir * RATTLE_DIST * cell * fall, Mathf.Abs(Mathf.Sin(t * w * 0.5f)) * RATTLE_DIST * 0.6f * cell * fall, 0f);
+                tr.localRotation = rot0 * Quaternion.Euler(0f, 0f, Mathf.Sin(t * w) * -dir * RATTLE_TILT * fall);
+                if (sr != null) sr.color = Color.Lerp(c0, new Color(2.2f, 2.2f, 2.2f, c0.a), RATTLE_FLASH * Mathf.Clamp01(1f - k * 3f) * Mathf.Clamp01(t / 0.04f));
+            }, RATTLE_TIME, RATTLE_TIME).SetEase(Ease.Linear).SetUpdate(true).SetTarget(_shelfGO)
+              .OnComplete(() => { if (tr != null) { tr.localPosition = home; tr.localRotation = rot0; } if (sr != null) sr.color = c0; })
+              .OnKill(() => { if (tr != null) { tr.localPosition = home; tr.localRotation = rot0; } if (sr != null) sr.color = c0; });
         }
         /// <summary>FX test: hide / show the drawn 2x2 piece without touching its data.</summary>
         public void SetShelfVisible(bool on) { if (_shelfGO != null) _shelfGO.SetActive(on && ShelfPart == 1); }

@@ -3578,6 +3578,7 @@ namespace WordDrop
         /// sweep order (nearest the special first) and launch staggered, so they STREAM like the rocket's path instead
         /// of all leaving on one frame. Visual coins are capped (BONUS_COIN_VISUAL_CAP); their shares still add up to
         /// <paramref name="totalValue"/>.</summary>
+        public bool RewardMode => _rewardMode;   // 12-02: the end-of-level reward counter is up (SpawnBonusCoins only flies coins then)
         public void SpawnBonusCoins(List<Vector3> worldStarts, int totalValue) => SpawnBonusCoins(worldStarts, totalValue, null);
         /// <param name="startDelays">11-07: per-start delay (s) - each coin waits until its tile breaks. One call per special keeps the
         /// original stream (cap + stagger), so the coin-landing sound keeps its rhythm.</param>
